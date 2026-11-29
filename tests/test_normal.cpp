@@ -73,8 +73,10 @@ TEST_SUITE("normal")
     TEST_CASE("N(x) matches high-precision reference values")
     {
         // The far left tail among them: N(-10) and N(-30), which the case below
-        // is about.
-        CHECK(check_rows("cdf", [](double x) { return touchstone::norm_cdf(x); }) >= 7u);
+        // is about. Twenty-three of the rows are at x = -t sqrt(2) for values of t
+        // from -26 to 26, where erfc(t) runs from 2 down to 5.7e-296: N held across
+        // the ranges of an erfc, whichever erfc the build links.
+        CHECK(check_rows("cdf", [](double x) { return touchstone::norm_cdf(x); }) >= 30u);
     }
 
     TEST_CASE("the far left tail survives")
