@@ -52,6 +52,7 @@ struct Reference {
 };
 
 constexpr Reference references[] = {
+    {0.25, -0.6744897501960817, "central"},
     {0.6, 0.2533471031357998, "central"},
     {0.9, 1.2815515655446004, "central"},
     {0.075, -1.439531470938456, "central"},

@@ -40,9 +40,9 @@ from pathlib import Path
 # Agreement threshold for this cross-check, in units of the natural scale defined below.
 # Not the golden file's own tolerance -- that is for the C++ and lives in the file's
 # "tolerances" block. This says how closely two independent double-precision evaluations of
-# the same closed form should agree. Observed worst case is ~4e-16, a couple of ulps; the
-# threshold leaves two and a half orders of magnitude of headroom so that a real regression
-# trips it and floating-point weather does not.
+# the same closed form should agree. The worst case is printed by field on every run and has
+# been about 2e-14, on gamma; the threshold leaves a factor of about five above that, so that
+# a real regression trips it and floating-point weather does not.
 TOLERANCE = 1e-13
 
 SQRT_2 = math.sqrt(2.0)

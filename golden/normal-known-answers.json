@@ -1,6 +1,6 @@
 {
   "schema": "touchstone/golden/normal@1",
-  "references": "Correctly rounded doubles for N(x) = erfc(-x/sqrt(2))/2 and phi(x) = exp(-x^2/2)/sqrt(2 pi), computed at 60 decimal digits with mpmath and rounded once. Reference values, not the output of the code under test.",
+  "references": "Correctly rounded doubles for N(x) = erfc(-x/sqrt(2))/2 and phi(x) = exp(-x^2/2)/sqrt(2 pi), computed at 60 decimal digits with mpmath and rounded once. Reference values, not the output of the code under test. Twenty-three of the rows for N are at x = -t*sqrt(2), formed in double arithmetic, for values of t from -26 to 26 at which erfc(t) runs from 2 down to 5.7e-296, so that N is held across the ranges of an erfc and not only at round x.",
   "tolerance_rule": "relative error. For N: zero at x = 0, where the value is exact, and otherwise (4 + x^2) times machine epsilon, the rounding of x carried into N through phi/N, with a floor of four ulps for erfc's own rounding; tests/test_normal.cpp gives the derivation. For phi: as stated on each row.",
   "cdf": [
     {
@@ -37,6 +37,121 @@
       "x": -30.0,
       "value": 4.906713927148187e-198,
       "relative_tolerance": 2.007283228522283e-13
+    },
+    {
+      "x": 36.76955262170048,
+      "value": 1.0,
+      "relative_tolerance": 3.0109248427834255e-13
+    },
+    {
+      "x": 16.970562748477143,
+      "value": 1.0,
+      "relative_tolerance": 6.483702463810915e-14
+    },
+    {
+      "x": 11.313708498984761,
+      "value": 1.0,
+      "relative_tolerance": 2.930988785010414e-14
+    },
+    {
+      "x": 5.745242597140699,
+      "value": 0.9999999954105355,
+      "relative_tolerance": 8.217385105702135e-15
+    },
+    {
+      "x": 5.656854249492381,
+      "value": 0.999999992291371,
+      "relative_tolerance": 7.993605777301129e-15
+    },
+    {
+      "x": 3.5355339059327378,
+      "value": 0.9997965239912775,
+      "relative_tolerance": 3.6637359812630166e-15
+    },
+    {
+      "x": 1.4142135623730951,
+      "value": 0.9213503964748575,
+      "relative_tolerance": 1.3322676295501878e-15
+    },
+    {
+      "x": 0.6629126073623883,
+      "value": 0.746306736608969,
+      "relative_tolerance": 9.857566152238206e-16
+    },
+    {
+      "x": 0.3535533905932738,
+      "value": 0.6381631950841185,
+      "relative_tolerance": 9.159339953157541e-16
+    },
+    {
+      "x": 1.4142135623730953e-09,
+      "value": 0.5000000005641896,
+      "relative_tolerance": 8.881784197001252e-16
+    },
+    {
+      "x": -1.4142135623730953e-09,
+      "value": 0.4999999994358104,
+      "relative_tolerance": 8.881784197001252e-16
+    },
+    {
+      "x": -0.3535533905932738,
+      "value": 0.36183680491588155,
+      "relative_tolerance": 9.159339953157541e-16
+    },
+    {
+      "x": -0.6629126073623883,
+      "value": 0.253693263391031,
+      "relative_tolerance": 9.857566152238206e-16
+    },
+    {
+      "x": -0.7071067811865476,
+      "value": 0.2397500610934767,
+      "relative_tolerance": 9.992007221626409e-16
+    },
+    {
+      "x": -1.4142135623730951,
+      "value": 0.07864960352514255,
+      "relative_tolerance": 1.3322676295501878e-15
+    },
+    {
+      "x": -2.8284271247461903,
+      "value": 0.0023388674905236314,
+      "relative_tolerance": 2.664535259100376e-15
+    },
+    {
+      "x": -5.515432893255071,
+      "value": 1.7396124298615807e-08,
+      "relative_tolerance": 7.64277530151958e-15
+    },
+    {
+      "x": -5.656854249492381,
+      "value": 7.708628950139992e-09,
+      "relative_tolerance": 7.993605777301129e-15
+    },
+    {
+      "x": -5.745242597140699,
+      "value": 4.58946451240409e-09,
+      "relative_tolerance": 8.217385105702135e-15
+    },
+    {
+      "x": -8.485281374238571,
+      "value": 1.0759868356249362e-17,
+      "relative_tolerance": 1.6875389974302383e-14
+    },
+    {
+      "x": -14.142135623730951,
+      "value": 1.0442437918812647e-45,
+      "relative_tolerance": 4.5297099404706393e-14
+    },
+    {
+      "x": -28.284271247461902,
+      "value": 2.6979328058038706e-176,
+      "relative_tolerance": 1.785238623597252e-13
+    },
+    {
+      "x": -36.76955262170048,
+      "value": 2.8315962044274854e-296,
+      "relative_tolerance": 3.0109248427834255e-13
     }
   ],
   "pdf": [
