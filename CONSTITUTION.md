@@ -273,3 +273,11 @@ or owner)`.
   wrote from the owner's rulings and committed unedited with the batch; the owner does not
   supply briefs · reason: every batch of L5 ran from such a brief, and P3 named one
   exception, L0's · authority: tollgate L5, ruled by the owner 2026-11-28.
+- **A16** · 2026-11-30 · I16 · `docs/rng.md` named `src/demos/rng.ts` as the TypeScript
+  implementation, said `npm test` checks the TypeScript against the fixture, and gave
+  `npm run fixture:rng` to regenerate it → the specification names Touchstone's C++ as the
+  implementation, records that the TypeScript module wrote the fixture at L0 and was retired
+  at v1.1.0, and says the fixture is not regenerated; no algorithm, constant, number or
+  fixture changes · reason: L5 removed the tutorial's TypeScript numerics (I15), which left
+  three statements of a frozen document untrue · authority: owner, L6 entry rulings,
+  2026-11-30.
