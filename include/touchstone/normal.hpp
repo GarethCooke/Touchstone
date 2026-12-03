@@ -40,8 +40,8 @@ inline constexpr double uniform_resolution = 0x1p-53;
 
 /// Horner from the highest coefficient down, over the eight-coefficient
 /// polynomials `docs/rng.md` writes lowest-order first. The evaluation order is
-/// part of what makes the C++ and the TypeScript agree: a different association
-/// of the same sum is a different rounding, and this is the one they share.
+/// part of what made the C++ and the TypeScript agree: a different association
+/// of the same sum is a different rounding, and this is the one they shared.
 [[nodiscard]] inline double as241_horner(const double (&c)[8], double x) noexcept
 {
     double result = c[7];
@@ -58,7 +58,7 @@ inline constexpr double uniform_resolution = 0x1p-53;
 /// `docs/rng.md` §4 freezes this route, and the reason is cross-language
 /// agreement rather than accuracy. AS241 is pure rational arithmetic, so the
 /// only library functions it reaches for are `sqrt` and `log`; the C++, the
-/// TypeScript and the Python then land on the same value to within a few ulps.
+/// Python and the fixture's TypeScript land on the same value within a few ulps.
 /// Inverting `erfc` instead would put a libm function at the centre of the
 /// shared generator, and libm is exactly where V8 and glibc part company.
 /// `docs/rng.md` §4 gives its accuracy as about 1e-16 relative over the whole
@@ -77,9 +77,9 @@ inline constexpr double uniform_resolution = 0x1p-53;
 ///     place; without it, the one draw in 2^53 that is exactly zero would
 ///     return -infinity and take a whole Monte Carlo path with it.
 ///   - `p >= 1` is outside the domain and outside the generator's range. It is
-///     not rejected, because the TypeScript does not reject it and a check the
-///     two implementations did not share would be a divergence the fixture
-///     cannot see. Both return a NaN: `1 - p` is zero or negative, so
+///     not rejected, because the TypeScript did not reject it and a check the
+///     two implementations did not share would have been a divergence the
+///     fixture could not see. It returns a NaN: `1 - p` is zero or negative, so
 ///     `sqrt(-log(.))` is infinite or a NaN and the ratio of two polynomials in
 ///     it is a NaN. That is worth knowing before a caller relies on it, so
 ///     `tests/test_rng.cpp` pins it rather than leaving it to be discovered.

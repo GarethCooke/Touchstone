@@ -4,8 +4,8 @@
 // point of freezing it: the tutorial's demos and the library's tests draw from
 // one stream, so a check on the page is a test of this code rather than a
 // separate thing that happens to agree. `src/demos/rng.ts` in `touchstone-learn`
-// is the other implementation; `golden/rng-known-answers.json` is what proves
-// the two agree, and `docs/rng.md` is the specification both were written from.
+// was the other implementation until v1.1.0; it wrote the fixture this one is
+// held to, `golden/rng-known-answers.json`. `docs/rng.md` specifies both.
 //
 // Nothing here changes unless `docs/rng.md` changes first: a different
 // generator, a different seed expansion, a different bit layout in the uniform,
@@ -50,7 +50,7 @@ template <int K>
 ///
 /// Four 32-bit words of state; one call returns one uint32. All arithmetic is
 /// modulo 2^32, which `std::uint32_t` gives for free here and which the
-/// TypeScript has to reach for `Math.imul` to get.
+/// TypeScript had to reach for `Math.imul` to get.
 ///
 /// The generator is integer arithmetic throughout, so it is *exact* across
 /// languages rather than merely close: so are the uniforms, which are an

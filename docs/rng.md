@@ -1,8 +1,11 @@
 # The shared random-number generator
 
-Frozen by constitution I16. This document is the specification; `src/demos/rng.ts` is
-the TypeScript implementation and Touchstone's C++ port must reproduce it. Changing
-anything here is an amendment, and it invalidates every fixture downstream.
+Frozen by constitution I16. This document is the specification, and Touchstone's C++,
+`include/touchstone/rng.hpp`, is the implementation. The first implementation was the
+tutorial's TypeScript module, `src/demos/rng.ts` in `touchstone-learn`: it wrote the
+known-answer fixture at L0, and was retired when the tutorial's demos moved onto the
+library's WebAssembly build at v1.1.0. Changing anything here is an amendment, and it
+invalidates every fixture downstream.
 
 The point of freezing it: a demo in the browser and a test in the library must produce
 the *same numbers* from the same seed. That is what lets the tutorial's checks be the
@@ -150,13 +153,15 @@ approximation runs. Both languages must do this, in the same place.
 
 ## 5 — Known answers
 
-`src/demos/__fixtures__/rng-known-answers.json` holds the first ten uniforms and the
-first ten normals for seeds **1**, **42** and **2147483647** (2³¹ − 1). `npm test`
-checks the TypeScript against it exactly; Touchstone copies the same file and its C++
-tests check against it to tolerance.
+`rng-known-answers.json` holds the first ten uniforms and the first ten normals for seeds
+**1**, **42** and **2147483647** (2³¹ − 1). It is `golden/rng-known-answers.json` in
+`touchstone` and, byte for byte, `src/demos/__fixtures__/rng-known-answers.json` in
+`touchstone-learn`. Touchstone's C++ tests check against it to tolerance, and the
+tutorial's `npm test` checks the library's WebAssembly build against it.
 
-Regenerate with `npm run fixture:rng`. Doing so is an amendment, not maintenance — the
-fixture is what the two implementations agree *on*.
+The fixture is not regenerated. The TypeScript implementation wrote it at L0, and no
+script writes it now. Replacing it is an amendment, not maintenance — the fixture is what
+every build of the generator agrees *on*.
 
 ## 6 — Tolerance
 
@@ -167,8 +172,8 @@ only in the last few units in the last place, because `sqrt` and `log` are permi
 half-ulp of freedom by IEEE 754 and the polynomial evaluation order fixes the rest.
 
 The tolerance for cross-language agreement on normals is **1e-12 absolute**. The
-TypeScript implementation is checked against the fixture exactly, since it is the
-implementation the fixture was generated from.
+TypeScript implementation was checked against the fixture exactly until it was retired,
+since it is the implementation the fixture was generated from.
 
 ## 7 — Verification already done
 
