@@ -32,7 +32,7 @@
 // moved it, and enough refusals in a row exhaust the stack. So every bound
 // function catches every C++ exception inside the module and *returns* a
 // JavaScript error in its place — a `RangeError` for an input the library
-// rejects, which is what the tutorial's TypeScript throws for the same inputs; a
+// rejects, which is what the tutorial's TypeScript threw for the same inputs; a
 // `TypeError` for an argument of the wrong shape, which the library never sees;
 // a plain `Error` for anything else — and `errors.post.js` throws it once the
 // call has returned. The functions are registered under `raw_` names and that

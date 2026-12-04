@@ -346,9 +346,9 @@ TEST_SUITE("rng")
         CHECK(std::isfinite(clamped));
         CHECK(std::abs(clamped - (-8.209536151601387)) <= 8.0 * eps * 8.21);
 
-        // Above the domain, which is [0, 1). Not rejected: the TypeScript does
+        // Above the domain, which is [0, 1). Not rejected: the TypeScript did
         // not reject it either, and a check the two implementations did not
-        // share would be a divergence the fixture cannot see. What happens is
+        // share would have been a divergence the fixture could not see. What happens is
         // pinned here rather than left to be discovered — 1 - p is zero or
         // negative, so `sqrt(-log(.))` is infinite or a NaN and the ratio of
         // two polynomials in it is a NaN.

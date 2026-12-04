@@ -1,11 +1,11 @@
 """Generate the path known-answer fixture, ``golden/paths-known-answers.json``.
 
-The library's path API (``include/touchstone/paths.hpp``) replaces the TypeScript path
-sampling the tutorial's demos run on today (``touchstone-learn/src/demos/paths.ts``), and the
-two must draw the same paths from the same seed. This script is the fixture that says what
-"the same" means: an independent transcription of ``docs/rng.md`` and of ``paths.ts``,
-written in plain Python from those two documents and not from the C++, run over a fixed set
-of cases.
+The library's path API (``include/touchstone/paths.hpp``) replaced the TypeScript path
+sampling the tutorial's demos ran on until v1.1.0 (``touchstone-learn/src/demos/paths.ts``,
+since removed), and the two had to draw the same paths from the same seed. This script is
+the fixture that says what "the same" means: an independent transcription of
+``docs/rng.md`` and of ``paths.ts``, written in plain Python from those two documents and
+not from the C++, run over a fixed set of cases.
 
 Three properties matter.
 
@@ -18,9 +18,9 @@ agree to rounding, not to the bit, and the fixture's tolerance says by how much 
 differ.
 
 The samples -- many paths from one stream, path ``p`` stepped from the ``p``-th run of
-``steps`` normals -- follow the site's ``sampleNormals`` (``touchstone-learn``
-``src/demos/experiments/euler.ts``) the same way, and each sample's path 0 must be the single
-path at its seed or nothing is written.
+``steps`` normals -- follow the ``sampleNormals`` the tutorial had until v1.1.0
+(``touchstone-learn`` ``src/demos/experiments/euler.ts``) the same way, and each sample's
+path 0 must be the single path at its seed or nothing is written.
 
 **Checked before it is trusted.** Before writing anything, the generator reproduces
 ``golden/rng-known-answers.json``, the fixture the TypeScript implementation generated: every uniform

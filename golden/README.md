@@ -9,7 +9,7 @@ disagrees with the code.
 | `bs_vanilla.json` | Generated here by `generate_bs_vanilla.py` from QuantLib-Python (constitution I4: the oracle, never a dependency) | `tests/test_closed_form.cpp`, `tests/test_parity.cpp`, and from T3 `test_pde.cpp`, `test_implied_vol.cpp`, `test_bump_greeks.cpp`, `test_three_way.cpp` | [`SCHEMA.md`](SCHEMA.md) |
 | `american_vanilla.json` | Generated here by `generate_american_vanilla.py` from QuantLib-Python: three lattices, and what they disagreed by | `tests/test_american.cpp` | [`AMERICAN-SCHEMA.md`](AMERICAN-SCHEMA.md) |
 | `rng-known-answers.json` | Copied from `touchstone-learn`, where the TypeScript implementation generated it at L0 | `tests/test_rng.cpp` | [`../docs/rng.md`](../docs/rng.md) §5 |
-| `paths-known-answers.json` | Generated here by `generate_paths.py`: `docs/rng.md` and the site's `paths.ts`, transcribed into plain Python independently of the C++, checked against `rng-known-answers.json` before it writes | `tests/test_paths.cpp`; the site takes it at L5 | the generator's docstring, and the file's own `tolerance` and rule fields |
+| `paths-known-answers.json` | Generated here by `generate_paths.py`: `docs/rng.md` and the path sampling of the tutorial's `paths.ts`, which was retired at v1.1.0, transcribed into plain Python independently of the C++, checked against `rng-known-answers.json` before it writes | `tests/test_paths.cpp`; the tutorial's tests, since L5 | the generator's docstring, and the file's own `tolerance` and rule fields |
 | `normal-known-answers.json` | Computed at 60 decimal digits with mpmath and rounded once; written here from the references `tests/test_normal.cpp` held in its source, so that the smoke test reads the same numbers; 23 further rows for N, at `x = -t·sqrt(2)` for `t` from −26 to 26, were computed the same way | `tests/test_normal.cpp`; `wasm/smoke.test.mjs` | the file's own `references` and `tolerance_rule` fields |
 
 A failure against the first means this library disagrees with QuantLib. A failure against the
@@ -44,10 +44,10 @@ been touched since, so the pin and that commit describe the same bytes. The dige
 the check that matters either way: they were verified equal on both sides at the moment of
 copying, and `cmp` reported the files identical.
 
-The fixture is not regenerated here and there is no generator for it in this repository.
-Regenerating it is `npm run fixture:rng` in `touchstone-learn`, and `docs/rng.md` §5 is
-explicit that doing so is an amendment rather than maintenance — the fixture is what the two
-implementations agree *on*, so a fixture regenerated to match a changed implementation proves
+The fixture is not regenerated, and no generator for it exists in either repository: the
+TypeScript implementation that wrote it was retired at v1.1.0. `docs/rng.md` §5 is explicit
+that replacing it is an amendment rather than maintenance — the fixture is what every build
+of the generator agrees *on*, so a fixture regenerated to match a changed implementation proves
 nothing. `tests/test_rng.cpp` therefore reads this file and never writes it, and checks the
 metadata fields (`generator`, `seedExpansion`, `uniform`, `normal`, `spec`) before it compares
 a single number, so a fixture swapped for one describing a different specification stops the
