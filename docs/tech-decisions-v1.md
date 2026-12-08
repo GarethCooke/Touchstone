@@ -51,7 +51,8 @@ library. Agreement is to tolerance, not bit-exact — libm and V8 differ in the 
 
 **A7. Knowledge checks — typed question data beside each page; progress in localStorage.**
 Schema: prompt, options, correct index, per-option feedback, misconception tag. No accounts,
-no backend; reset and export buttons. Checkpoint pages compose questions by tag.
+no backend; reset and export buttons. Each part ends with a checkpoint page of questions of
+its own, each needing two or more of the part's pages.
 
 **A8. Gating and preview.** `status: 'tbc' | 'draft' | 'published'`. Production builds
 publish only `published`; an Amplify preview branch builds with `PREVIEW=1` and shows
@@ -107,9 +108,10 @@ failing tests. A C++ variant only if there's demand.
 **C2. Live market data.** None in v1; the site is static. If v2 wants it, a small
 serverless fetcher with caching. Deribit and FRED snapshots remain the fixtures.
 
-**C3. Analytics.** Umami, as on the portfolio. Optional quiz-completion events, no PII.
+**C3. Analytics.** Umami, as on the portfolio, counting into the portfolio's website. Page
+views only: no events, no PII.
 
-**C4. Licences.** Placeholders until decided: MIT for code, CC BY 4.0 for prose. TBC.
+**C4. Licences.** MIT for code, CC BY 4.0 for prose.
 
 **C5. Drift discipline.** Part 3 pages that describe the library get a `writeup-sources`
 entry pointing at the library's `ARCHITECTURE.md`, the same check the portfolio runs on its
