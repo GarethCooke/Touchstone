@@ -165,9 +165,9 @@ and production shows Parts 0 to 3 end to end, with every demo on the `v1.1.0` bu
 ### ☐ L6 — Launch v1
 **Entry:** L4, L5, P1, P2.
 **Deliverables:** end-of-part checkpoints; progress reset and export; Umami wired; licences
-committed; `touchstone-learn` public; README current.
+committed; the site's licences stated on the site; README current.
 **Exit:** every v1 page `published`; every check answerable; no placeholder text anywhere;
-`touchstone-learn` public with its licences; the portal's link and card live.
+the site carries its licences; the portal's link and card live.
 **Tollgate:** F — final claims review of the whole site, plus owner. **Executor:** Opus.
 **Size:** one session.
 

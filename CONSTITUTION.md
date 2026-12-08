@@ -30,7 +30,10 @@ tell within thirty seconds that nothing is claimed beyond what is demonstrated.
 ## §2 Truth invariants
 
 - **I1 — Nothing published that isn't demonstrated.** Every quantitative claim on a page
-  MUST map to a test, a committed experiment result, or a cited source.
+  MUST map to a test, a committed experiment result, or a cited source. A claim that rests on
+  a source someone else can withdraw or revise (a regulation, supervisory guidance, a
+  published statistic) is listed in the page's claim map with the date the source was last
+  read, and a tollgate re-reads the ones its milestone publishes.
 - **I2 — The owner writes the maths.** Part 2 prose is the owner's, in their own words.
   Sessions convert, format, extract snippets and draft checks; they MUST NOT author Part 2
   prose. The owner MAY adopt a session-drafted passage on a Part 2 page as the owner's own.
@@ -70,7 +73,8 @@ tell within thirty seconds that nothing is claimed beyond what is demonstrated.
 - **I12 — Public follows readiness.** `touchstone` is public from T0 under MIT: a library
   in progress is a normal public state, and public repos get unlimited CI minutes.
   `touchstone-learn` is private until L6: a tutorial in progress is not a normal public
-  state. At L6 it goes public under CC BY 4.0 for prose and MIT for code, unless amended.
+  state. It stays private after L6: what is published is the site, whose text is under
+  CC BY 4.0 and whose code is under MIT.
 - **I13 — Copy is the owner's.** Sessions MUST NOT invent site copy. Placeholder text is
   labelled as placeholder and never reaches production.
 
@@ -281,3 +285,17 @@ or owner)`.
   fixture changes · reason: L5 removed the tutorial's TypeScript numerics (I15), which left
   three statements of a frozen document untrue · authority: owner, L6 entry rulings,
   2026-11-30.
+- **A17** · 2026-12-05 · I1 · every quantitative claim on a page maps to a test, a committed
+  experiment result, or a cited source → the same, and a claim that rests on a source someone
+  else can withdraw or revise (a regulation, supervisory guidance, a published statistic) is
+  listed in the page's claim map with the date the source was last read, and a tollgate
+  re-reads the ones its milestone publishes · reason: 3.6 was drafted seven months after the
+  Federal Reserve's SR 26-2 replaced SR 11-7, cited SR 11-7 in the present tense, and passed
+  the owner's review and the L5 tollgate (L6 verdict, D1) · authority: tollgate L6, ruled by
+  the owner 2026-12-05.
+- **A18** · 2026-12-07 · I12, ROADMAP L6 · at L6 `touchstone-learn` goes public under
+  CC BY 4.0 for prose and MIT for code, with L6's deliverable "`touchstone-learn` public" and
+  its exit "`touchstone-learn` public with its licences" → it stays private after L6: what is
+  published is the site, whose text is under CC BY 4.0 and whose code is under MIT, with the
+  deliverable "the site's licences stated on the site" and the exit "the site carries its
+  licences" · reason: the owner's choice, 7 December 2026 · authority: owner, 2026-12-07.
