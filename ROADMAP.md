@@ -162,7 +162,7 @@ be published without written approval; numpy is pinned in the site's build.
 owner read the seven pages on the preview and approved them, merged `m/L5` (pull request #11),
 and production shows Parts 0 to 3 end to end, with every demo on the `v1.1.0` build.
 
-### ☐ L6 — Launch v1
+### ☑ L6 — Launch v1
 **Entry:** L4, L5, P1, P2.
 **Deliverables:** end-of-part checkpoints; progress reset and export; Umami wired; licences
 committed; the site's licences stated on the site; README current.
@@ -170,6 +170,11 @@ committed; the site's licences stated on the site; README current.
 the site carries its licences; the portal's link and card live.
 **Tollgate:** F — final claims review of the whole site, plus owner. **Executor:** Opus.
 **Size:** one session.
+**Passed** 2026-12-05 — evidence: `touchstone-learn/docs/evidence/L6/`, with the verdict in
+`verdict.md`. PASS WITH DEFECTS: four, one medium and three low, none blocking the merge. The
+owner merged `m/L6` (pull request #14) on 2026-12-07, and production shows all 28 pages and
+the four checkpoints. The repository stays private (A18), and the portal's card is current
+since 2026-12-07.
 
 ## Track T — Touchstone library
 
