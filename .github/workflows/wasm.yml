@@ -23,6 +23,25 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # THIRD-PARTY-NOTICES.md names the toolchain whose code the build contains,
+      # and a release attaches it. A new EMSDK_VERSION also needs the list of what
+      # is linked worked out again: changing the numbers alone would pass here
+      # and could still leave the file wrong.
+      - name: The notices name the build's Emscripten
+        run: |
+          addresses=$(grep -o 'https://[^ ]*' THIRD-PARTY-NOTICES.md || true)
+          all=$(grep -c . <<< "$addresses" || true)
+          current=$(grep -cF "/blob/$EMSDK_VERSION/" <<< "$addresses" || true)
+          if ! grep -q "^## Emscripten ${EMSDK_VERSION//./\\.}:" THIRD-PARTY-NOTICES.md \
+              || [ "$all" -ne 7 ] || [ "$current" -ne 7 ]; then
+            echo "THIRD-PARTY-NOTICES.md does not match Emscripten $EMSDK_VERSION: it needs the heading" >&2
+            echo "'## Emscripten $EMSDK_VERSION:' and seven licence addresses, each under" >&2
+            echo "/blob/$EMSDK_VERSION/ (found $current of $all). Work out again what the build links" >&2
+            echo "with this version, then bring the file's list, heading and addresses up to date." >&2
+            exit 1
+          fi
+          echo "THIRD-PARTY-NOTICES.md names Emscripten $EMSDK_VERSION: the heading and $current of $all addresses."
+
       - name: Install Emscripten
         run: |
           git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
@@ -41,13 +60,14 @@ jobs:
       - name: Smoke test
         run: node --test wasm/smoke.test.mjs
 
-      # What a release attaches — the module, its .wasm, the size report and
-      # their checksums — and the notes it is published with, in one flat
-      # directory. The release job reads these paths and no others.
+      # What a release attaches — the module, its .wasm, the size report, the
+      # checksums of the first two and the third-party notices — and the notes it
+      # is published with, in one flat directory. The release job reads these
+      # paths and no others.
       - name: Assemble the release's files
         run: |
           mkdir dist
-          cp build-wasm/wasm/touchstone.mjs build-wasm/wasm/touchstone.wasm build-wasm/size.txt dist/
+          cp build-wasm/wasm/touchstone.mjs build-wasm/wasm/touchstone.wasm build-wasm/size.txt THIRD-PARTY-NOTICES.md dist/
           (cd dist && sha256sum touchstone.mjs touchstone.wasm > SHA256SUMS)
           {
             echo "The WebAssembly build of Touchstone at $GITHUB_SHA."
@@ -56,6 +76,9 @@ jobs:
             echo 'resolves to the module; it loads `touchstone.wasm` from beside itself.'
             echo 'What the module carries, and how it reports a refused input, is written at'
             echo 'the top of `wasm/binding.cpp`.'
+            echo
+            echo "The build contains code from Emscripten's runtime and system libraries."
+            echo '`THIRD-PARTY-NOTICES.md`, attached, lists it.'
             echo
             echo '```'
             cat dist/size.txt
@@ -75,8 +98,8 @@ jobs:
           if-no-files-found: error
 
   # The release job's download, done on every push: the artifact fetched as it
-  # fetches it, into the directory it reads, and every file it attaches found
-  # there and checked against its sum.
+  # fetches it, into the directory it reads, every file it attaches found there
+  # and the two built files checked against their sums.
   downloaded:
     name: the release's files, downloaded
     needs: wasm
@@ -90,7 +113,7 @@ jobs:
       - name: Every file the release attaches, where it reads it
         run: |
           ls -l dist
-          for file in touchstone.mjs touchstone.wasm size.txt SHA256SUMS notes.md; do
+          for file in touchstone.mjs touchstone.wasm size.txt SHA256SUMS THIRD-PARTY-NOTICES.md notes.md; do
             test -f "dist/$file" || { echo "dist/$file is missing" >&2; exit 1; }
           done
           (cd dist && sha256sum --check --strict SHA256SUMS)

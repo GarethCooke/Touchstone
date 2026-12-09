@@ -182,4 +182,6 @@ discipline every experiment follows.
 
 ## Licence
 
-MIT — see [`LICENSE`](LICENSE). This repository has been public since T0 (I12).
+MIT — see [`LICENSE`](LICENSE). This repository has been public since T0 (I12). The WebAssembly
+build also contains code from the Emscripten toolchain that links it: see
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

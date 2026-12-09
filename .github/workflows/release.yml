@@ -1,6 +1,7 @@
 # A release, from a version tag: the WebAssembly artifact built from the tagged
 # commit and smoke-tested by wasm.yml, then attached, as tested, to a GitHub
-# release of the same name. The tutorial vendors a pinned release, so what is
+# release of the same name, with its size report, its checksums and the
+# third-party notices. The tutorial vendors a pinned release, so the module
 # attached here is exactly what a demo runs on.
 #
 # Nothing here pushes a tag. The owner tags a merged commit; this runs on that.
@@ -50,6 +51,7 @@ jobs:
         run: >
           gh release create "$GITHUB_REF_NAME"
           dist/touchstone.mjs dist/touchstone.wasm dist/size.txt dist/SHA256SUMS
+          dist/THIRD-PARTY-NOTICES.md
           --repo "$GITHUB_REPOSITORY"
           --verify-tag
           --title "Touchstone $GITHUB_REF_NAME"
