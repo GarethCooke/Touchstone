@@ -154,6 +154,10 @@ public:
     /// `ln(S/K) + (r - q)T`: positive when the forward is above the strike. Zero
     /// when the spot and the strike are both zero, where the ratio has no value
     /// and every output is zero by inspection.
+    ///
+    /// This is `ln(F/K)`. `log_strike_over_forward` in `svi.hpp` is `ln(K/F)`, the
+    /// coordinate a volatility smile is drawn against: the same quantity with the
+    /// opposite sign.
     [[nodiscard]] double forward_log_moneyness() const noexcept { return log_moneyness_; }
 
     /// `√T`.

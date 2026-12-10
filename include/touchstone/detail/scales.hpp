@@ -131,4 +131,28 @@ namespace touchstone::detail {
     return std::log(spot / strike) + carry_time(rate, dividend_yield, years);
 }
 
+// --- A raw SVI slice -----------------------------------------------------------
+//
+// A slice's total variance is its least total variance plus a term that is
+// never negative, and `require_valid` in `svi.cpp` holds that least value above
+// zero. The two must be the same double for the sum to inherit the check, so
+// both read it from here.
+
+/// `sqrt(1 − rho²)`: how much of the vertex's width `sigma` survives the
+/// rotation, in the least total variance and in the total variance's form.
+[[nodiscard]] inline double svi_rotation(double rho) noexcept
+{
+    return std::sqrt(1.0 - rho * rho);
+}
+
+/// `a + (b sigma) sqrt(1 − rho²)` — the least total variance of a raw SVI slice,
+/// the value of `w` at its minimum.
+[[nodiscard]] inline double svi_least_total_variance(double a,
+                                                     double b,
+                                                     double rho,
+                                                     double sigma) noexcept
+{
+    return a + (b * sigma) * svi_rotation(rho);
+}
+
 }  // namespace touchstone::detail

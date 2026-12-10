@@ -20,23 +20,13 @@ ClosedFormQuote::ClosedFormQuote(const EuropeanVanilla& option, const QuotedMark
       dividend_yield_(market.dividend_yield),
       expiry_(option.expiry_years)
 {
-    if (!detail::is_finite_non_negative(market.spot)) {
-        throw std::invalid_argument("touchstone: spot must be finite and non-negative");
-    }
+    detail::require_valid_spot(market.spot);
     if (!detail::is_finite_non_negative(option.strike)) {
         throw std::invalid_argument("touchstone: strike must be finite and non-negative");
     }
-    if (!detail::is_finite_non_negative(option.expiry_years)) {
-        throw std::invalid_argument("touchstone: expiry_years must be finite and non-negative");
-    }
-    // r and q are unconstrained in sign. A negative rate is a market state, not
-    // a corner: the golden grid has one.
-    if (!std::isfinite(market.rate)) {
-        throw std::invalid_argument("touchstone: rate must be finite");
-    }
-    if (!std::isfinite(market.dividend_yield)) {
-        throw std::invalid_argument("touchstone: dividend_yield must be finite");
-    }
+    detail::require_valid_expiry(option.expiry_years);
+    detail::require_valid_rate(market.rate);
+    detail::require_valid_dividend_yield(market.dividend_yield);
 
     // Representability. The closed form is evaluated in the underlying's own
     // units, so its domain is bounded by what a double can hold and not only by
@@ -65,10 +55,7 @@ ClosedFormQuote::ClosedFormQuote(const EuropeanVanilla& option, const QuotedMark
     }
     // The carry half of the log-price's drift; `require_valid(vol)` has the other
     // half, and says why they are checked apart.
-    if (!std::isfinite(detail::carry_time(market.rate, market.dividend_yield, t))) {
-        throw std::invalid_argument(
-            "touchstone: the carry (rate - dividend_yield) times expiry_years overflows a double");
-    }
+    detail::require_representable_carry(market.rate, market.dividend_yield, t);
     // rho and dividend_rho carry a factor of T; theta's carry terms carry r and q.
     // These are the remaining products the seven formulas form, and an overflow in
     // any of them turns into inf - inf, which is a NaN, in theta.
