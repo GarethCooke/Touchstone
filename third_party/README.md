@@ -1,8 +1,8 @@
 # Vendored third-party headers
 
 Two single headers, used by the test executable only. Neither is reachable from
-`include/touchstone/`: the library links nothing, and the WASM artifact at T4
-will link nothing.
+`include/touchstone/`: neither the library nor the WebAssembly build links either
+header.
 
 They are committed rather than fetched at configure time so that a build is
 reproducible offline and byte-pinned — the constitution forbids submodules
