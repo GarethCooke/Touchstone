@@ -39,8 +39,10 @@ tell within thirty seconds that nothing is claimed beyond what is demonstrated.
   prose. The owner MAY adopt a session-drafted passage on a Part 2 page as the owner's own.
   Every such passage is marked in place, in the draft and on the page, with who drafted it
   and the date the owner adopted it, and is listed in the milestone's pack. Unmarked session
-  prose on a Part 2 page is a defect. Sessions MAY draft Part 0, 1 and 3 prose only where a
-  milestone says so, marked for owner review and never published unreviewed.
+  prose on a Part 2 page is a defect. Sessions MAY draft Part 0, 1, 3 and 4 prose only where
+  a milestone says so, marked for owner review and never published unreviewed. In Part 4 the
+  pages a study session is held for (4.2, 4.4 and 4.5) are drafted after it, from the result
+  the owner worked there and its committed experiment.
 - **I3 — No prose-only code.** Every snippet shown MUST be extracted from a file that runs
   in CI. A file of the library's own source, copied whole at the pinned release and held by
   hash, counts as run by the library's CI at that tag. Third-party source shown as such is
@@ -107,10 +109,14 @@ tell within thirty seconds that nothing is claimed beyond what is demonstrated.
   Python 3.12+, numpy, scipy, uv. Additions are amendments.
 - **I20 — Correctness is three-way agreement.** Closed form, Monte Carlo and finite
   differences MUST agree within stated tolerances; analytic and bump Greeks likewise; Monte
-  Carlo standard error is reported, never hidden.
-- **I21 — v1 scope is fixed.** European vanillas, one underlying, constant rate and
+  Carlo standard error is reported, never hidden. A fitted surface reprices its quotes within a
+  stated tolerance, and its no-arbitrage tests agree two ways: from the parametrisation and
+  from closed-form prices.
+- **I21 — Scope is fixed.** v1: European vanillas, one underlying, constant rate and
   volatility, dividend yield; and American exercise of the same vanillas on the
-  finite-difference grid alone. Anything else is Part 4 and enters only by amendment.
+  finite-difference grid alone. v2 adds the volatility surface of the same underlying: SVI
+  slices, their fit to quotes, the butterfly and calendar tests, slices joined across expiries,
+  and European vanillas priced from the surface. Anything else enters only by amendment.
 - **I22 — Mobile is a first-class reader.** Prose, maths, code and checks MUST be fully
   usable at a 390 px viewport: no horizontal page overflow; display maths and code blocks
   scroll within their own box rather than shrinking or wrapping; checks are answerable by
@@ -299,3 +305,12 @@ or owner)`.
   published is the site, whose text is under CC BY 4.0 and whose code is under MIT, with the
   deliverable "the site's licences stated on the site" and the exit "the site carries its
   licences" · reason: the owner's choice, 7 December 2026 · authority: owner, 2026-12-07.
+- **A19** · 2026-12-10 · I21, I2, I20, ROADMAP, the index · v1 scope is fixed and anything else
+  is Part 4 → scope is fixed, and v2 adds the volatility surface of the same underlying (SVI
+  slices, their fit to quotes, the butterfly and calendar tests, slices joined across expiries,
+  European vanillas priced from the surface); sessions may draft Part 4 prose where a milestone
+  says so, the pages 4.2, 4.4 and 4.5 after a study session each; I20 gains the surface's two
+  agreements; ROADMAP gains its v2 section (S12–S14, T7–T9, L7–L8, P3) and the index its
+  Part 4, with the other candidates as Part 5 · reason: the owner's choice of a first v2 topic,
+  10 December 2026: Part 3 ends at a surface the library does not have · authority: owner, v2
+  entry rulings, 2026-12-10.

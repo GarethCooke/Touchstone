@@ -119,12 +119,32 @@ experiments while learning; the same invariants become library tests.
 
 Checks throughout: each page's test suite plus one spot-the-bug.
 
-## Part 4 — Later (v2 candidates, not commitments)
+## Part 4 — The volatility surface (v2, constitution A19)
 
-Vol surfaces properly (arbitrage-free interpolation, SVI) · local vol (Dupire) · stochastic
-vol (Heston) · jumps · rates (curve building, multi-curve, caps and swaptions, SABR) ·
-exotics (barriers, Asians, digitals and why they're hard to hedge) · American options in
-depth · counterparty risk (CVA) · credit (CDS).
+Working titles: each is the owner's to rule with its draft.
+
+- **4.1 Coordinates for a smile.** Distance from the forward and total variance; what a rule
+  between the marks has to guarantee.
+- **4.2 SVI.** The five parameters and what each does to the smile.
+- **4.3 Fitting a slice.** Least squares on quotes, what to weight, and why two fits of the
+  same quotes can disagree.
+- **4.4 No free butterflies.** The distribution a smile implies, the test that it is never
+  negative, and what the wings may do.
+- **4.5 Across expiries.** The calendar test, joining slices in total variance, and a surface
+  with the guarantee built in (SSVI).
+- **4.6 The surface in the library.** The type, what it stores, pricing from it, and what it
+  does not tell you.
+- **Part 4 checkpoint.**
+
+Demos: **D12** an SVI slice with its five sliders and the distribution it implies ·
+**D13** a set of quotes, the fitted surface over them, and the two tests marking where it
+fails.
+
+## Part 5 — Later (candidates, not commitments)
+
+Local vol (Dupire) · stochastic vol (Heston) · jumps · rates (curve building, multi-curve,
+caps and swaptions, SABR) · exotics (barriers, Asians, digitals and why they're hard to
+hedge) · American options in depth · counterparty risk (CVA) · credit (CDS).
 
 ---
 

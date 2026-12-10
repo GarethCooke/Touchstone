@@ -356,7 +356,107 @@ review.
 - ☑ S10 · 2.10 Greeks — evidence: `docs/evidence/S10/summary.md`
 - ☑ S11 · 2.11 Where it breaks — evidence: `docs/evidence/S11/summary.md`
 
-## Later (v2 — enters only by amendment, constitution I21)
+## v2 — Part 4, the volatility surface (A19)
 
-Vol surfaces and SVI · local vol · Heston · jumps · rates and curve building · SABR ·
-exotics · American options in depth · CVA · CDS · live market data with a fetcher.
+Entered by amendment A19, on the owner's "v2 entry rulings" of 2026-12-10. Scope, constitution
+I21: the volatility surface of one underlying — SVI slices, their fit to quotes, the butterfly
+and calendar tests, slices joined across expiries, and European vanillas priced from the
+surface. The tracks continue their numbering: S12–S14, T7–T9, L7–L8, P3. Each milestone opens
+with its own entry rulings, which may change what is written here.
+
+**Order:** T7 → T8 → T9, with S12–S14 and the drafts beside T9 → L7 → L8 → P3.
+Fable-review tollgates, two: T8 and L8.
+
+| Milestone | Needs |
+|---|---|
+| T7 | L6 |
+| T8 | T7 |
+| T9 | T8 |
+| S12–S14 | T8 |
+| L7 | T9, S12–S14, Fable drafts for 4.1–4.6 |
+| L8 | L7 |
+| P3 | T9, L8 |
+
+**The market** every Part 4 page fits is generated: quotes from a Heston model by
+QuantLib-Python, mid only, committed with its generator as a dated fixture (I4, I6, I7). No
+page prices with Heston.
+
+**Who writes Part 4** (I2): the owner works the results of 4.2, 4.4 and 4.5 in a study session
+each; Fable drafting sessions then draft all six pages, and the owner rules every page.
+
+### ☐ T7 — The slice
+**Entry:** L6.
+**Deliverables:** an SVI slice, in total variance against distance from the forward: its value
+and its first two derivatives; the butterfly test for a slice; the bound on its wings; the
+generated market's fixture and its generator; a golden file of slice volatilities from
+QuantLib's `SviSmileSection`.
+**Exit:** slice volatilities match the golden file within a stated tolerance; the derivatives
+match finite differences of the value within a stated tolerance; the butterfly test gives the
+same verdict from the parametrisation and from butterflies of closed-form prices, on slices
+that pass and on slices built to fail (I20); the generator reproduces the committed fixture
+(I6).
+**Tollgate:** V. **Executor:** Opus. **Size:** one to two sessions.
+
+### ☐ T8 — The fit and the surface
+**Entry:** T7.
+**Deliverables:** the fit of a slice to quotes; a surface: slices joined across expiries in
+total variance, with the calendar test; a volatility at any strike and expiry, and a European
+vanilla's price, read from the surface; `ARCHITECTURE.md` and `README.md` brought up to date.
+**Exit:** given quotes that are exactly an SVI slice, the fit returns its parameters within a
+stated tolerance; on the generated market the fitted volatilities are within a stated
+tolerance of the quotes and of QuantLib's own SVI fit; the calendar test gives the same verdict
+from the surface and from closed-form prices (I20); a vanilla priced from the surface at a
+quoted strike and expiry reprices the quote within a stated tolerance; every v1 test passes
+unchanged.
+**Tollgate:** F. **Executor:** Opus. **Size:** two to three sessions.
+
+### ☐ T9 — Bound and released
+**Entry:** T8.
+**Deliverables:** the WebAssembly binding that demos D12 and D13 need; timings; release 1.2.0.
+**Exit:** the release's files, downloaded, pass the smoke test; the bound surface agrees with
+the native one within a stated tolerance on the generated market; the timings are recorded as
+one machine's on one date.
+**Tollgate:** V. **Executor:** Opus. **Size:** one session.
+
+### Track S, continued (Fable + owner)
+
+One fresh session per topic. Exit for each: the owner's worked result in the session's
+evidence; experiment script and JSON committed to `touchstone/experiments/`. The page is
+drafted afterwards by a Fable drafting session (I2). No tollgate — the session is the review.
+
+- ☐ S12 · 4.2 SVI
+- ☐ S13 · 4.4 No free butterflies
+- ☐ S14 · 4.5 Across expiries
+
+### ☐ L7 — Part 4 on the preview
+**Entry:** T9, S12–S14, and Fable drafts for 4.1–4.6 that the owner has ruled.
+**Deliverables:** pages 4.1–4.6 as `draft`, under `/volatility-surface`; D12, an SVI slice
+with the distribution it implies; D13, quotes, the fitted surface and the two tests; the
+library vendored at 1.2.0.
+**Exit:** every number on the six pages is held to a library test, a committed experiment or a
+cited source (I1); each page has its check (I5); both demos run on the library's build and are
+deterministic (I6); production is unchanged.
+**Tollgate:** V, then the owner's read of the preview. **Executor:** Opus. **Size:** three to
+four sessions.
+
+### ☐ L8 — Part 4 published
+**Entry:** L7.
+**Deliverables:** the Part 4 checkpoint; pages 4.1–4.6 `published`; the index's paragraph; the
+sentences on 2.11 and 3.4 that say the library has no surface; README current.
+**Exit:** every Part 4 page `published`; every check answerable; no placeholder text anywhere;
+no published page says the library lacks what it now has.
+**Tollgate:** F — claims review of Part 4, plus owner. **Executor:** Opus. **Size:** one to two
+sessions.
+
+### ☐ P3 — The portal follows
+**Entry:** T9, L8.
+**Deliverables:** the Touchstone card and `/touchstone/architecture` brought up to the library
+at 1.2.0 and the tutorial's five parts.
+**Exit:** the portfolio's `npm run check:writeups` reports the architecture page current; the
+card says nothing the tutorial does not show (I11).
+**Tollgate:** V. **Executor:** Opus via a portal brief. **Size:** one session.
+
+## Later (enters only by amendment, constitution I21)
+
+Local vol · Heston · jumps · rates and curve building · SABR · exotics · American options in
+depth · CVA · CDS · live market data with a fetcher.
