@@ -140,8 +140,9 @@ pass = |actual − reference| / max(|reference|, 1)  ≤  1e-12
 ```
 
 Both tolerances are in the file's `tolerances` block, so a test reads them rather than
-hard-codes them. `verify_svi_slice.py` reproduces every row of the committed file from the
-formula with a difference of zero.
+hard-codes them. `verify_svi_slice.py`, run on Windows against the committed file, finds the
+formula and QuantLib's values a worst 1.1 × 10⁻¹⁶ apart: one rounding, four orders inside the
+tolerance.
 
 ### QuantLib's two guards
 
