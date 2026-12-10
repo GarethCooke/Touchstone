@@ -384,7 +384,7 @@ page prices with Heston.
 **Who writes Part 4** (I2): the owner works the results of 4.2, 4.4 and 4.5 in a study session
 each; Fable drafting sessions then draft all six pages, and the owner rules every page.
 
-### ☐ T7 — The slice
+### ☑ T7 — The slice
 **Entry:** L6.
 **Deliverables:** an SVI slice, in total variance against distance from the forward: its value
 and its first two derivatives; the butterfly test for a slice; the bound on its wings; the
@@ -396,6 +396,15 @@ same verdict from the parametrisation and from butterflies of closed-form prices
 that pass and on slices built to fail (I20); the generator reproduces the committed fixture
 (I6).
 **Tollgate:** V. **Executor:** Opus. **Size:** one to two sessions.
+**Passed** 2026-12-10 — evidence: `docs/evidence/T7/`. The owner answered ten entry rulings
+before anything was built; the two briefs record them. All 507 volatilities of
+`golden/svi_slice.json` are within 2.2e-16 of QuantLib's, against 1e-12. The slope and the
+curvature are within 3.6e-9 and 6.5e-6 of finite differences of the value, against 1e-7 and
+1e-4. The density is within 6.3e-5 of its peak of the second difference of closed-form call
+prices, against 1e-4, and the sign of `g` is the sign of the butterfly at all 643 strikes
+compared, on thirteen slices that pass and six built or found to fail. CI regenerates both new
+golden files byte for byte. The bound on a wing is Lee's 2, where QuantLib checks 4. The owner
+merged `m/T7` (pull request #14).
 
 ### ☐ T8 — The fit and the surface
 **Entry:** T7.
