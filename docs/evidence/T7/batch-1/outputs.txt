@@ -1,0 +1,167 @@
+T7 batch 1 — outputs. Machine: Windows 11, Python via uv, QuantLib 1.43 (PyPI). Branch m/T7.
+
+== 1. The four verifiers, run here on the committed files (golden/ as of 3342596) ==
+
+--- uv run --frozen golden/verify_bs_vanilla.py
+golden file : bs_vanilla.json
+schema      : touchstone/golden/bs_vanilla@1
+oracle      : QuantLib 1.43 (AnalyticEuropeanEngine on BlackScholesMertonProcess)
+cases       : 7200 main + 34 edge
+threshold   : 1e-13 of each quantity's natural scale
+
+schema conformance ...
+closed form against an independent erfc implementation ...
+put-call parity ...
+  3617 matched pairs
+sign and unit conventions ...
+
+worst deviation by field, in units of the quantity's natural scale:
+  price            1.540e-15   put S=60 K=90 vol=0.15 r=-0.005 q=0.05 T=91d
+  delta            1.010e-14   one-day-atm/put S=100 K=100 vol=0.2 r=0.03 q=0.01 T=1d
+  gamma            1.707e-14   call S=120 K=110 vol=0.05 r=0.05 q=0.02 T=730d
+  vega             2.250e-15   call S=120 K=120 vol=0.05 r=0.01 q=0.05 T=365d
+  theta            4.165e-16   one-day-deep-otm-call/put S=50 K=200 vol=0.2 r=0.03 q=0.01 T=1d
+  rho              4.987e-15   put S=100 K=100 vol=0.05 r=0.05 q=0.05 T=91d
+  dividend_rho     4.916e-15   call S=100 K=100 vol=0.05 r=0.05 q=0.05 T=91d
+  put-call parity  5.921e-16   call S=60 K=110 vol=0.6 r=0.05 q=0.02 T=365d
+
+PASS — 7234 cases x 7 fields, plus parity on 3617 pairs, all within 1e-13 of an independent implementation.
+[exit 0]
+
+--- uv run --frozen golden/verify_american_vanilla.py
+independent CRR at 1200 steps vs the file: worst scaled deviation 1.037e-04 at put S=100.0 K=100.0 vol=0.6 r=-0.005 q=0.0 days=1826
+identity (call, q = 0, r >= 0): 108 rows, worst scaled deviation from the closed form 3.685e-09
+identity (put, r <= 0, q >= 0): 216 rows, worst scaled deviation from the closed form 4.849e-09
+American put-call bounds over 216 pairs with r >= 0 and q >= 0: worst breach of the lower bound 0.000e+00, of the upper bound 3.133e-13
+495 of 864 rows carry a material early-exercise premium; largest 22.8109
+
+OK — every row re-derived, both identities hold, every bound holds
+[exit 0]
+
+--- uv run --frozen golden/verify_svi_slice.py
+golden file : svi_slice.json
+schema      : touchstone/golden/svi_slice@1
+oracle      : QuantLib 1.43 (SviSmileSection(timeToExpiry, forward, sviParameters), .volatility(strike))
+rows        : 451 main + 56 edge
+threshold   : 1e-13 of max(|vol|, 1)
+
+structure ...
+every volatility re-derived from the formula, and QuantLib's guards ...
+  least total variance 6.000e-05; volatilities from 0.008301 to 2.547
+
+worst deviation:
+  vol              1.110e-16   cases/wing-slope-2 K=105 F=100
+
+PASS — 507 volatilities re-derived from the formula within 1e-13; no strike at QuantLib's floor and no total variance at or below zero.
+[exit 0]
+
+--- uv run --frozen golden/verify_heston_quotes.py
+market file : heston_quotes_quantlib_2026-12-10.json
+schema      : touchstone/golden/heston_quotes@1
+oracle      : QuantLib 1.43 (AnalyticHestonEngine(model, 1e-12, 1000000): adaptive Gauss-Lobatto integration at a relative tolerance of 1e-12)
+quotes      : 81 at [91, 182, 365, 730] days
+thresholds  : Black reprice 1e-10 of max(|price|, 1); forward 1e-14 relative
+
+structure ...
+the quoting rule ...
+forwards, and every quote repriced by Black's formula ...
+
+    91 days: 11 quotes, strikes 70 to 120, forward 101.25437747901869
+   182 days: 16 quotes, strikes 60 to 135, forward 102.52448958663607
+   365 days: 23 quotes, strikes 50 to 160, forward 105.12710963760242
+   730 days: 31 quotes, strikes 50 to 200, forward 110.51709180756477
+  largest engine difference recorded: 1.055e-14
+
+worst deviation:
+  forward          0.000e+00   put K=70 T=91d
+  black reprice    1.491e-14   put K=90 T=182d
+
+PASS — 81 quotes: every forward within 1e-14, every price reproduced by Black's formula within 1e-10, and the quoting rule holds.
+[exit 0]
+
+--- The same two new verifiers on Linux, from CI run 48527693428's golden job (lines as logged)
+  least total variance 6.000e-05; volatilities from 0.008301 to 2.547
+worst deviation:
+  vol              0.000e+00   cases/skew-91d K=20 F=100
+PASS — 507 volatilities re-derived from the formula within 1e-13; no strike at QuantLib's floor and no total variance at or below zero.
+worst deviation:
+  forward          0.000e+00   put K=70 T=91d
+  black reprice    1.259e-14   put K=90 T=182d
+PASS — 81 quotes: every forward within 1e-14, every price reproduced by Black's formula within 1e-10, and the quoting rule holds.
+
+== 2. Mutation checks of the two new verifiers (scratch copies; each must exit 1) ==
+svi: rho/sigma swapped       exit 1    ... and 370 more
+svi: one vol +1e-12          exit 1    vol deviates by 1.000e-12 at cases/skew-91d K=55 F=100
+svi: a row dropped           exit 1    cases holds 450 rows, the declared tables make 451
+svi: strike moved            exit 1    vol deviates by 8.212e-01 at edge_cases/sharp-vertex K=5e-07 F=100
+heston: vol undivided        exit 1    ... and 18 more
+heston: itm side             exit 1    black reprice deviates by 3.087e+01 at call K=70 T=91d
+heston: gap in run           exit 1    counts.total says 81, the file holds 80
+heston: forward off          exit 1    forward deviates by 1.000e-12 at put K=85 T=91d
+heston: price below least    exit 1    black reprice deviates by 6.045e-03 at put K=70 T=91d
+heston: expiry_years off     exit 1    black reprice deviates by 1.514e-04 at put K=70 T=91d
+
+== 3. Section A: regeneration of the two existing files ==
+Refactored generators, run here; then the original generators from HEAD 46183c7, run here to --out:
+  bs_vanilla.json        refactored dd8ac24fae00986d1dc9d48e51005c1c92f4f3daefc28023f4ef408f3fd04d15
+                         original   dd8ac24fae00986d1dc9d48e51005c1c92f4f3daefc28023f4ef408f3fd04d15
+  american_vanilla.json  refactored 278c618b098e61b1b6dd2f8f0a3437626808cca500fc04d97396d6431252dd43
+                         original   278c618b098e61b1b6dd2f8f0a3437626808cca500fc04d97396d6431252dd43
+  git diff --exit-code against the committed files: not empty here (Windows; 164 and 54 changed
+  lines), identical bytes from the old and new generators, so the platform; both files restored.
+  CI run 48526665518 (first push, Linux): both 'still produces the committed file' steps: success;
+  the artifact's bs_vanilla.json, american_vanilla.json and paths-known-answers.json are cmp-identical
+  to the committed files.
+
+== 4. Each new generator run twice here, SHA-256 of the two outputs ==
+b4985e92b7c2dab1aa4ae93972aa02b4c90a064b93ece6f240d9f39fd7aff980 svi_run1.json
+b4985e92b7c2dab1aa4ae93972aa02b4c90a064b93ece6f240d9f39fd7aff980 svi_run2.json
+c2bf00e4c7eb0e2d07d701fcd07cdad89bba253df209ebadb6ff6e20d117d9e4 heston_run1.json
+c2bf00e4c7eb0e2d07d701fcd07cdad89bba253df209ebadb6ff6e20d117d9e4 heston_run2.json
+
+== 5. Section E's digests on the committed files (Linux bytes, from CI's artifact) ==
+market quotes          81  56c2057f8298e9c05338fd11155bc3448acb2837f1987a3cef762ab51b65a497
+svi_slice cases       451  6ed72fee032a18312712e8a01e2981ddd776316148274259c66ba8f8823dc26a
+svi_slice edge_cases   56  aea4d50fbdc171f53526303e83b13c741523f7f2cde2f1434de74381e8486bad
+Section E:
+market quotes          81  56c2057f8298e9c05338fd11155bc3448acb2837f1987a3cef762ab51b65a497
+svi_slice cases       451  6ed72fee032a18312712e8a01e2981ddd776316148274259c66ba8f8823dc26a
+svi_slice edge_cases   56  aea4d50fbdc171f53526303e83b13c741523f7f2cde2f1434de74381e8486bad
+On this machine's own output (Windows) the same digests were:
+market quotes          81  276208adb0b9ad6f658a8a226ec32b1974e728b1c6192b9f31610e5b871f0215
+svi_slice cases       451  340ffb0fccbecc6a917e7055a74c1838cba487311f7eeb35d7582e970c83d5fb
+svi_slice edge_cases   56  aea4d50fbdc171f53526303e83b13c741523f7f2cde2f1434de74381e8486bad
+(Counts, strike ranges and forwards were section E's to the last digit; vols agreed to 13 digits.)
+
+== 6. CI ==
+Run 48526665518, head b4b4150 (sections A-D, G, H; Windows bytes of the two new files):
+  https://github.com/GarethCooke/Touchstone/actions/runs/48526665518
+  gcc success, clang success, asan + ubsan success, wasm / build and smoke test success,
+  wasm / the release's files, downloaded success, golden file FAILURE: only at
+  'The SVI slice generator still produces the committed file' and 'The market generator still
+  produces the committed file' (expected: section F); regenerated-golden uploaded.
+Run 48527693428, head 3342596 (Linux bytes committed):
+  https://github.com/GarethCooke/Touchstone/actions/runs/48527693428
+  golden file: success
+  clang: success
+  gcc: success
+  wasm / build and smoke test: success
+  asan + ubsan: success
+  wasm / the release's files, downloaded: success
+    Set up job: success
+    Run actions/checkout@v6: success
+    Run actions/setup-python@v6: success
+    Install uv: success
+    Every row re-derived independently: success
+    The generator still produces the committed file: success
+    Every American row re-derived independently: success
+    The American generator still produces the committed file: success
+    The path generator still produces the committed file: success
+    Every SVI slice row re-derived from the formula: success
+    The SVI slice generator still produces the committed file: success
+    Every market quote repriced by Black's formula: success
+    The market generator still produces the committed file: success
+    Run actions/upload-artifact@v7: skipped
+    Post Run actions/setup-python@v6: success
+    Post Run actions/checkout@v6: success
+    Complete job: success
