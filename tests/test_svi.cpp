@@ -879,8 +879,12 @@ TEST_SUITE("svi-butterfly")
             zero = std::nextafter(zero, infinity);
             ++steps;
         }
-        MESSAGE(std::setprecision(17) << "g is exactly zero at k = " << zero << ", " << steps
-                                      << " doubles above the one below Brent's root " << root);
+        // Formatted apart: a precision set on the message's own stream would stay
+        // set for every later test that prints.
+        std::ostringstream found;
+        found << std::setprecision(17) << "g is exactly zero at k = " << zero << ", " << steps
+              << " doubles above the one below Brent's root " << root;
+        MESSAGE(found.str());
         REQUIRE(touchstone::butterfly(vogt, zero).g == 0.0);
         REQUIRE(touchstone::butterfly(vogt, 1.0).g < 0.0);
 
