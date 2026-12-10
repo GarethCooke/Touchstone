@@ -37,6 +37,8 @@ import math
 import sys
 from pathlib import Path
 
+from verifier_common import Report, black_scholes_merton, check_rows
+
 # Agreement threshold for this cross-check, in units of the natural scale defined below.
 # Not the golden file's own tolerance -- that is for the C++ and lives in the file's
 # "tolerances" block. This says how closely two independent double-precision evaluations of
@@ -45,53 +47,9 @@ from pathlib import Path
 # a real regression trips it and floating-point weather does not.
 TOLERANCE = 1e-13
 
-SQRT_2 = math.sqrt(2.0)
-SQRT_2PI = math.sqrt(2.0 * math.pi)
 EPSILON = sys.float_info.epsilon
 
 GREEKS = ("price", "delta", "gamma", "vega", "theta", "rho", "dividend_rho")
-
-
-def norm_cdf(x: float) -> float:
-    """N(x) via erfc, as std::erfc will give the C++ (B3). Keeps the left tail."""
-    return 0.5 * math.erfc(-x / SQRT_2)
-
-
-def norm_pdf(x: float) -> float:
-    return math.exp(-0.5 * x * x) / SQRT_2PI
-
-
-def black_scholes_merton(
-    is_call: bool, s: float, k: float, sigma: float, r: float, q: float, t: float
-) -> dict[str, float]:
-    """Price and raw partial-derivative Greeks. Units exactly as SCHEMA.md states."""
-    sqrt_t = math.sqrt(t)
-    std = sigma * sqrt_t
-    d1 = (math.log(s / k) + (r - q + 0.5 * sigma * sigma) * t) / std
-    d2 = d1 - std
-
-    df_r = math.exp(-r * t)
-    df_q = math.exp(-q * t)
-    pdf_d1 = norm_pdf(d1)
-
-    # w = +1 for a call, -1 for a put: every formula below is sign-symmetric in it.
-    w = 1.0 if is_call else -1.0
-    n_w_d1 = norm_cdf(w * d1)
-    n_w_d2 = norm_cdf(w * d2)
-
-    return {
-        "price": w * (s * df_q * n_w_d1 - k * df_r * n_w_d2),
-        "delta": w * df_q * n_w_d1,
-        "gamma": df_q * pdf_d1 / (s * std),
-        "vega": s * df_q * pdf_d1 * sqrt_t,
-        "theta": (
-            -s * df_q * pdf_d1 * sigma / (2.0 * sqrt_t)
-            - w * r * k * df_r * n_w_d2
-            + w * q * s * df_q * n_w_d1
-        ),
-        "rho": w * k * t * df_r * n_w_d2,
-        "dividend_rho": -w * t * s * df_q * n_w_d1,
-    }
 
 
 def natural_scale(field: str, case: dict) -> float:
@@ -135,21 +93,6 @@ def price_noise_floor(case: dict) -> float:
     order S, so it can land on either side of zero. See SCHEMA.md, "Precision".
     """
     return 64.0 * case["spot"] * EPSILON
-
-
-class Report:
-    def __init__(self) -> None:
-        self.failures: list[str] = []
-        self.worst: dict[str, tuple[float, str]] = {}
-
-    def record(self, field: str, dev: float, where: str) -> None:
-        if dev > self.worst.get(field, (0.0, ""))[0]:
-            self.worst[field] = (dev, where)
-        if dev > TOLERANCE:
-            self.failures.append(f"{field} deviates by {dev:.3e} at {where}")
-
-    def fail(self, message: str) -> None:
-        self.failures.append(message)
 
 
 def describe(case: dict) -> str:
@@ -254,15 +197,7 @@ def check_schema(document: dict, report: Report) -> None:
         ("cases", document["cases"], set()),
         ("edge_cases", document["edge_cases"], {"label"}),
     ):
-        for case in cases:
-            if set(case) != set(fields) | extra:
-                report.fail(f"{name}: field set mismatch at {describe(case)}")
-                break
-            for key, value in case.items():
-                if isinstance(value, float) and not math.isfinite(value):
-                    report.fail(f"{name}: non-finite {key} at {describe(case)}")
-            if case["expiry_years"] != case["expiry_days"] / 365.0:
-                report.fail(f"{name}: expiry_years is not days/365 at {describe(case)}")
+        check_rows(name, cases, set(fields) | extra, report.fail, describe)
 
     for axis in ("spot", "strike", "vol", "rate", "dividend_yield", "expiry_days", "type"):
         seen = {case[axis] for case in document["cases"]}
@@ -283,7 +218,7 @@ def main() -> int:
     print(f"threshold   : {TOLERANCE:g} of each quantity's natural scale")
     print()
 
-    report = Report()
+    report = Report(TOLERANCE)
     all_cases = document["cases"] + document["edge_cases"]
 
     print("schema conformance ...")
@@ -297,24 +232,14 @@ def main() -> int:
     check_conventions(all_cases, report)
     print()
 
-    print("worst deviation by field, in units of the quantity's natural scale:")
-    for field in (*GREEKS, "put-call parity"):
-        if field in report.worst:
-            dev, where = report.worst[field]
-            print(f"  {field:16s} {dev:.3e}   {where}")
-    print()
-
-    if report.failures:
-        print(f"FAIL — {len(report.failures)} problem(s):")
-        for failure in report.failures[:40]:
-            print(f"  {failure}")
-        if len(report.failures) > 40:
-            print(f"  ... and {len(report.failures) - 40} more")
-        return 1
-
-    print(f"PASS — {len(all_cases)} cases x 7 fields, plus parity on {pairs} pairs, "
-          f"all within {TOLERANCE:g} of an independent implementation.")
-    return 0
+    report.print_worst(
+        "worst deviation by field, in units of the quantity's natural scale:",
+        (*GREEKS, "put-call parity"),
+    )
+    return report.conclude(
+        f"PASS — {len(all_cases)} cases x 7 fields, plus parity on {pairs} pairs, "
+        f"all within {TOLERANCE:g} of an independent implementation."
+    )
 
 
 if __name__ == "__main__":
