@@ -26,21 +26,27 @@ Usage::
 
 from __future__ import annotations
 
-import argparse
-import json
-import sys
 from pathlib import Path
 
 import QuantLib as ql
 
-# --------------------------------------------------------------------------------------
-# Fixed conventions — identical to generate_bs_vanilla.py, so that a row of this file and a
-# row of that one with the same inputs describe the same contract under the same calendar.
-# --------------------------------------------------------------------------------------
-EVALUATION_DATE = ql.Date(1, ql.January, 2026)
-DAY_COUNT = ql.Actual365Fixed()
-CALENDAR = ql.NullCalendar()
+from generator_common import (
+    EVALUATION_DATE,
+    OPTION_TYPES,
+    black_scholes_merton_process,
+    expiry_date,
+    expiry_years,
+    oracle_calendar,
+    oracle_identity,
+    output_arguments,
+    serialise,
+    use_evaluation_date,
+    write_output,
+)
 
+# The conventions are generator_common's, shared with generate_bs_vanilla.py, so that a row
+# of this file and a row of that one with the same inputs describe the same contract under
+# the same calendar.
 SCHEMA_ID = "touchstone/golden/american_vanilla@1"
 
 # Odd, because Leisen-Reimer is defined for an odd number of steps: it places a node exactly
@@ -76,7 +82,6 @@ VOLS = [0.05, 0.15, 0.30, 0.60]
 RATES = [-0.005, 0.05]
 YIELDS = [0.0, 0.04]
 EXPIRY_DAYS = [91, 365, 1826]  # ~3m, 1y, ~5y
-OPTION_TYPES = [("call", ql.Option.Call), ("put", ql.Option.Put)]
 
 FIELDS = [
     "type", "spot", "strike", "vol", "rate", "dividend_yield",
@@ -119,20 +124,10 @@ def price_one(
     expiry_days: int,
 ) -> dict[str, float]:
     """Price one American vanilla on all three lattices; return the primary and the spread."""
-    today = EVALUATION_DATE
-    spot_handle = ql.QuoteHandle(ql.SimpleQuote(spot))
-    rate_ts = ql.YieldTermStructureHandle(ql.FlatForward(today, rate, DAY_COUNT))
-    dividend_ts = ql.YieldTermStructureHandle(
-        ql.FlatForward(today, dividend_yield, DAY_COUNT)
-    )
-    vol_ts = ql.BlackVolTermStructureHandle(
-        ql.BlackConstantVol(today, CALENDAR, vol, DAY_COUNT)
-    )
-    process = ql.BlackScholesMertonProcess(spot_handle, dividend_ts, rate_ts, vol_ts)
-
-    expiry = today + ql.Period(expiry_days, ql.Days)
+    process = black_scholes_merton_process(spot, vol, rate, dividend_yield)
     option = ql.VanillaOption(
-        ql.PlainVanillaPayoff(option_type, strike), ql.AmericanExercise(today, expiry)
+        ql.PlainVanillaPayoff(option_type, strike),
+        ql.AmericanExercise(EVALUATION_DATE, expiry_date(expiry_days)),
     )
 
     values: list[tuple[float, float, float]] = []
@@ -172,7 +167,7 @@ def make_case(
         "rate": rate,
         "dividend_yield": dividend_yield,
         "expiry_days": expiry_days,
-        "expiry_years": expiry_days / 365.0,
+        "expiry_years": expiry_years(expiry_days),
     }
     case.update(
         price_one(option_type, spot, strike, vol, rate, dividend_yield, expiry_days)
@@ -199,7 +194,7 @@ def build_grid() -> list[dict]:
 
 
 def build_document() -> dict:
-    ql.Settings.instance().evaluationDate = EVALUATION_DATE
+    use_evaluation_date()
     cases = build_grid()
     worst = max(case["spread"] for case in cases)
     return {
@@ -212,9 +207,7 @@ def build_document() -> dict:
             "volatility, exercise at any time up to expiry"
         ),
         "oracle": {
-            "library": "QuantLib",
-            "version": ql.__version__,
-            "binding": "QuantLib-Python",
+            **oracle_identity(),
             "engine": (
                 f"BinomialVanillaEngine, LeisenReimer at {PRIMARY_STEPS} steps, on "
                 "BlackScholesMertonProcess"
@@ -223,9 +216,7 @@ def build_document() -> dict:
                 f"BinomialVanillaEngine CoxRossRubinstein at {CROSS_STEPS} steps",
                 f"BinomialVanillaEngine Tian at {CROSS_STEPS} steps",
             ],
-            "day_count": "Actual/365 Fixed",
-            "calendar": "NullCalendar",
-            "evaluation_date": EVALUATION_DATE.ISO(),
+            **oracle_calendar(),
         },
         "conventions": CONVENTIONS,
         "tolerances": {
@@ -252,32 +243,15 @@ def build_document() -> dict:
     }
 
 
-def serialise(doc: dict) -> str:
-    """One case per line, as in generate_bs_vanilla.py, so diffs name the rows that moved."""
-    head = {k: v for k, v in doc.items() if k != "cases"}
-    out = [json.dumps(head, indent=2)[:-2].rstrip()]
-    out.append(',\n  "cases": [')
-    rows = ["    " + json.dumps(case, separators=(",", ":")) for case in doc["cases"]]
-    out.append("\n" + ",\n".join(rows) + "\n  ]")
-    out.append("\n}\n")
-    return "".join(out)
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stdout", action="store_true", help="write to stdout instead")
-    parser.add_argument("--out", type=Path, default=None, help="write somewhere else")
-    args = parser.parse_args()
+    args = output_arguments(__doc__)
 
     doc = build_document()
-    text = serialise(doc)
+    text = serialise(doc, ("cases",))
 
-    if args.stdout:
-        sys.stdout.write(text)
+    destination = write_output(text, args, Path(__file__).with_name("american_vanilla.json"))
+    if destination is None:
         return 0
-
-    destination = args.out or Path(__file__).with_name("american_vanilla.json")
-    destination.write_text(text, encoding="utf-8", newline="\n")
     print(
         f"wrote {destination} — QuantLib {doc['oracle']['version']}, "
         f"{doc['counts']['cases']} cases, worst spread "
