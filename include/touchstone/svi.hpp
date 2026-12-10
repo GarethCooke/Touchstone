@@ -97,8 +97,14 @@ void require_valid(const SviSlice& slice);
 /// Throws `std::invalid_argument` for a market or an expiry the closed form
 /// would refuse field by field — a spot that is negative or not finite, a rate
 /// or dividend yield that is not finite, an expiry that is negative or not
-/// finite — and for a forward a double cannot hold: one that overflows, or a
-/// positive spot whose forward underflows to zero.
+/// finite — for a carry `(r − q)T` a double cannot hold, and for a forward a
+/// double cannot hold: one that overflows, or a positive spot's forward that
+/// underflows to zero.
+///
+/// Formed as the product where `e^{(r − q)T}` is a normal double, which is every
+/// market this library is for; otherwise from logarithms, so that a forward a
+/// double holds is formed even where the growth factor alone overflows or is
+/// subnormal.
 [[nodiscard]] double forward(const QuotedMarket& market, double expiry_years);
 
 /// The coordinate `k = ln(K/F)`: positive for a strike above the forward.
@@ -192,8 +198,8 @@ struct Butterfly {
 /// Throws `std::invalid_argument` where `total_variance` does; where the total
 /// variance, its slope or its curvature at `k` is too large for a double; and
 /// where `g` is. Each needs a number near the limits of a double at that `k`:
-/// `|w′|` or `|k w′ / w|` above about 1e154, or `w′² / w` or `w″` above about
-/// 1e308.
+/// `|w′|` or `|k w′ / w|` above about 1e154, or `|w′ / w|`, `w′² / w` or `w″`
+/// above about 1e308.
 [[nodiscard]] Butterfly butterfly(const SviSlice& slice, double k);
 
 /// Where and how finely `butterfly_test` looks.
@@ -266,7 +272,8 @@ struct ButterflyTestReport {
 /// Throws `std::invalid_argument` if `require_valid` refuses the slice or the
 /// settings, or if `butterfly` would refuse `g` at a `k` the scan or a root
 /// search evaluates: a verdict is never reached through a value that could not be
-/// compared.
+/// compared. Throws `std::runtime_error` if a root search runs out of steps,
+/// rather than report a point it did not converge to as the end of a stretch.
 [[nodiscard]] ButterflyTestReport butterfly_test(const SviSlice& slice,
                                                  const ButterflyTestSettings& settings = {});
 

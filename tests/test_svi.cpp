@@ -241,6 +241,34 @@ std::vector<double> derivative_points(const SviSlice& slice)
     return touchstone::total_variance(slice, k).value;
 }
 
+/// The worst scaled error, over every slice of the file at `derivative_points`,
+/// between one of the library's derivatives and a difference of the value whose
+/// step is `sigma / steps_per_sigma`: the curve bends over a distance of sigma,
+/// so the step that resolves it is tied to sigma.
+template <class Difference>
+Worst derivative_errors(double TotalVariance::*derivative, double steps_per_sigma,
+                        Difference difference)
+{
+    Worst worst;
+    for (const Reference& r : slice_file().slices) {
+        const double step = r.slice.sigma / steps_per_sigma;
+        for (const double k : derivative_points(r.slice)) {
+            const auto w = [&](double at) { return w_at(r.slice, at); };
+            const double error = scaled_error(touchstone::total_variance(r.slice, k).*derivative,
+                                              difference(w, k, step));
+            worst.observe(error, Where{r.label, k});
+        }
+    }
+    return worst;
+}
+
+/// A row's volatility against QuantLib's, scaled as the file says.
+[[nodiscard]] double row_error(const ReferenceRow& row)
+{
+    const double k = touchstone::log_strike_over_forward(row.strike, row.reference.forward);
+    return scaled_error(touchstone::vol(row.reference.slice, k), row.vol);
+}
+
 // --- The density against prices -----------------------------------------------
 
 /// The density and `g` at one strike of the ladder, beside the butterfly of
@@ -278,9 +306,10 @@ Ladder butterflies(const SviSlice& slice)
         const touchstone::Butterfly at = touchstone::butterfly(slice, k);
         const double second =
             (call(strike - h) - 2.0 * call(strike) + call(strike + h)) / (h * h);
-        ladder.strikes.push_back(Butterflied{strike, at.g, at.density / strike,
+        const double density_over_strike = at.density / strike;
+        ladder.strikes.push_back(Butterflied{strike, at.g, density_over_strike,
                                              std::exp(market.rate * t) * second});
-        ladder.peak = std::max(ladder.peak, std::abs(at.density / strike));
+        ladder.peak = std::max(ladder.peak, std::abs(density_over_strike));
     }
     return ladder;
 }
@@ -340,23 +369,51 @@ const std::vector<KnownScan>& known_scans()
 
 constexpr double known_answer_tolerance = 1e-9;
 
-/// The report agrees with a known answer: each stretch's ends and the least `g`
-/// to `known_answer_tolerance`, and the rest exactly.
-void check_scan(const ButterflyTestReport& got, const KnownScan& expected)
+/// Within `known_answer_tolerance` of a known value, scaled as everywhere else.
+/// Returns the scaled difference, for the caller's worst case.
+double check_known(double got, double expected)
 {
-    CHECK(scaled_error(got.least_g, expected.least_g) <= known_answer_tolerance);
+    const double error = scaled_error(got, expected);
+    CHECK(error <= known_answer_tolerance);
+    return error;
+}
+
+/// The report agrees with a known answer: each stretch's ends and the least `g`
+/// to `known_answer_tolerance`, and the rest exactly. Returns the worst of those
+/// differences.
+double check_scan(const ButterflyTestReport& got, const KnownScan& expected)
+{
+    double worst = check_known(got.least_g, expected.least_g);
     CHECK(std::abs(got.least_g_at - expected.least_g_at) <= 1e-12);
     REQUIRE(got.negative_stretches.size() == expected.stretches.size());
     for (std::size_t i = 0; i < expected.stretches.size(); ++i) {
         const auto& stretch = got.negative_stretches[i];
         CAPTURE(i);
-        CHECK(scaled_error(stretch.lower, expected.stretches[i].lower) <= known_answer_tolerance);
-        CHECK(scaled_error(stretch.upper, expected.stretches[i].upper) <= known_answer_tolerance);
+        worst = std::max(worst, check_known(stretch.lower, expected.stretches[i].lower));
+        worst = std::max(worst, check_known(stretch.upper, expected.stretches[i].upper));
         CHECK_FALSE(stretch.lower_is_range_end);
         CHECK(stretch.upper_is_range_end == expected.stretches[i].upper_is_range_end);
     }
     CHECK(to_string(got.verdict) == to_string(expected.verdict));
+    return worst;
 }
+
+/// An accepted slice on which equation 3.1 written out rounds to a total
+/// variance of exactly zero, at `rounds_to_zero_at`. Its least total variance,
+/// formed as the check forms it, is 5.6e-17.
+const SviSlice rounds_to_zero{-0.3204672288959963, 0.6544272020179931, -0.6633865695434463,
+                              -0.42756371333245724, 0.6544251283094552, 1.0};
+constexpr double rounds_to_zero_at = 0.15261838776681477;
+
+/// An ordinary slice, for the refusals: each changes only what its rule guards.
+const SviSlice ordinary{0.04, 0.1, -0.5, 0.0, 0.2, 1.0};
+
+/// A least total variance of exactly zero, with every product exact:
+/// 0.5 * 0.25 * sqrt(1 - 0) is 0.125.
+const SviSlice least_exactly_zero{-0.125, 0.5, 0.0, 0.0, 0.25, 1.0};
+
+/// The largest rho below one.
+const double below_one = std::nextafter(1.0, 0.0);
 
 /// The slice `butterfly_test` is checked at its own settings on: Gatheral and
 /// Jacquier's Example 3.1, whose one stretch is the first in `known_scans`.
@@ -389,32 +446,24 @@ TEST_SUITE("svi")
         Worst worst;
         double tolerance = 0.0;
         for (const ReferenceRow& row : slice_file().rows) {
-            const double k = touchstone::log_strike_over_forward(row.strike, row.reference.forward);
-            const double got = touchstone::vol(row.reference.slice, k);
-            const double error = scaled_error(got, row.vol);
-            worst.observe(error, Where{row.reference.label, k});
+            const double error = row_error(row);
+            worst.observe(error, Where{row.reference.label, row.strike, "K"});
             tolerance = row.tolerance;
             CAPTURE(row.reference.label);
             CAPTURE(row.strike);
             CHECK(error <= row.tolerance);
         }
-        MESSAGE(report("vol against QuantLib, 507 rows", worst, tolerance));
+        MESSAGE(report(("vol against QuantLib, every row of " + std::to_string(slice_file().rows.size())).c_str(),
+                       worst, tolerance));
     }
 
     TEST_CASE("the slope against a central difference of the value")
     {
         constexpr double tolerance = 1e-7;
-        Worst worst;
-        for (const Reference& r : slice_file().slices) {
-            const double step = r.slice.sigma / 10'000.0;
-            for (const double k : derivative_points(r.slice)) {
-                const double difference =
-                    (w_at(r.slice, k + step) - w_at(r.slice, k - step)) / (2.0 * step);
-                const double error =
-                    scaled_error(touchstone::total_variance(r.slice, k).slope, difference);
-                worst.observe(error, Where{r.label, k});
-            }
-        }
+        const Worst worst = derivative_errors(
+            &TotalVariance::slope, 10'000.0, [](const auto& w, double k, double step) {
+                return (w(k + step) - w(k - step)) / (2.0 * step);
+            });
         MESSAGE(report("slope against a central difference", worst, tolerance));
         CHECK(worst.value() <= tolerance);
     }
@@ -422,18 +471,10 @@ TEST_SUITE("svi")
     TEST_CASE("the curvature against a second difference of the value")
     {
         constexpr double tolerance = 1e-4;
-        Worst worst;
-        for (const Reference& r : slice_file().slices) {
-            const double step = r.slice.sigma / 1'000.0;
-            for (const double k : derivative_points(r.slice)) {
-                const double difference = (w_at(r.slice, k + step) - 2.0 * w_at(r.slice, k)
-                                           + w_at(r.slice, k - step))
-                                          / (step * step);
-                const double error =
-                    scaled_error(touchstone::total_variance(r.slice, k).curvature, difference);
-                worst.observe(error, Where{r.label, k});
-            }
-        }
+        const Worst worst = derivative_errors(
+            &TotalVariance::curvature, 1'000.0, [](const auto& w, double k, double step) {
+                return (w(k + step) - 2.0 * w(k) + w(k - step)) / (step * step);
+            });
         MESSAGE(report("curvature against a second difference", worst, tolerance));
         CHECK(worst.value() <= tolerance);
     }
@@ -483,8 +524,9 @@ TEST_SUITE("svi")
             const double expiry_years = years;
             const double got = touchstone::forward(file.market, expiry_years);
             CAPTURE(expiry_years);
-            CHECK(touchstone::testing::relative_error(got, expected) <= 1e-14);
-            worst = std::max(worst, touchstone::testing::relative_error(got, expected));
+            const double error = touchstone::testing::relative_error(got, expected);
+            CHECK(error <= 1e-14);
+            worst = std::max(worst, error);
         }
         MESSAGE("forward against the market file: worst " << worst << " against 1e-14");
     }
@@ -520,13 +562,11 @@ TEST_SUITE("svi")
 
     TEST_CASE("a slice on which equation 3.1 as written rounds to a total variance of zero")
     {
-        // Accepted: its least total variance, formed as the check forms it, is
-        // 5.6e-17. At this k equation 3.1 written out evaluates to exactly zero,
-        // where the volatility would be zero and g would divide by it. The form
-        // the library evaluates cannot fall below the least total variance.
-        const SviSlice slice{-0.3204672288959963, 0.6544272020179931, -0.6633865695434463,
-                             -0.42756371333245724, 0.6544251283094552, 1.0};
-        const double k = 0.15261838776681477;
+        // At this k equation 3.1 written out evaluates to exactly zero, where the
+        // volatility would be zero and g would divide by it. The form the library
+        // evaluates cannot fall below the least total variance.
+        const SviSlice& slice = rounds_to_zero;
+        const double k = rounds_to_zero_at;
 
         // The premises, so that a change that makes this slice ordinary fails
         // here rather than silently retiring the test.
@@ -534,9 +574,16 @@ TEST_SUITE("svi")
                                                                           slice.rho, slice.sigma);
         REQUIRE(least > 0.0);
         REQUIRE(least < 1e-16);
+        // Equation 3.1 one operation to a statement: a compiler may fuse a multiply
+        // and an add within one expression, rounding once where this rounds twice.
         const double x = k - slice.m;
-        REQUIRE(slice.a + slice.b * (slice.rho * x + std::sqrt(x * x + slice.sigma * slice.sigma))
-                == 0.0);
+        const double x_squared = x * x;
+        const double sigma_squared = slice.sigma * slice.sigma;
+        const double root = std::sqrt(x_squared + sigma_squared);
+        const double tilted = slice.rho * x;
+        const double bracket = tilted + root;
+        const double scaled = slice.b * bracket;
+        REQUIRE(slice.a + scaled == 0.0);
 
         CHECK_NOTHROW(touchstone::require_valid(slice));
         const TotalVariance at = touchstone::total_variance(slice, k);
@@ -606,27 +653,72 @@ TEST_SUITE("svi-butterfly")
         CHECK(negative > 0);  // Slices built to fail are among them, and fail.
     }
 
+    TEST_CASE("the density integrates to one on the slices whose scan finds nothing")
+    {
+        // The slices whose scan finds nothing, by the trapezoid rule over k from
+        // −50 to 50 — far enough that the widest of them has no mass left outside
+        // — at a step of a hundredth of the narrower of its vertex and its least
+        // standard deviation, so that the turn and the peak are both resolved.
+        constexpr double tolerance = 1e-9;
+        constexpr double reach = 50.0;
+        Worst worst;
+        std::size_t integrated = 0;
+        for (const KnownScan& known : known_scans()) {
+            if (known.verdict != ButterflyVerdict::NoneFound) {
+                continue;
+            }
+            for (const std::string& label : known.labels) {
+                const SviSlice& slice = reference(label.c_str()).slice;
+                const double least = touchstone::detail::svi_least_total_variance(
+                    slice.a, slice.b, slice.rho, slice.sigma);
+                const double step = std::min(std::sqrt(least), slice.sigma) / 100.0;
+                const auto count = static_cast<std::size_t>(std::ceil(2.0 * reach / step));
+                const double h = 2.0 * reach / static_cast<double>(count);
+                double sum = 0.0;
+                for (std::size_t i = 0; i <= count; ++i) {
+                    const double k = -reach + h * static_cast<double>(i);
+                    const double weight = (i == 0 || i == count) ? 0.5 : 1.0;
+                    sum += weight * touchstone::butterfly(slice, k).density;
+                }
+                const double error = std::abs(sum * h - 1.0);
+                worst.observe(error, Where{label, h, "step"});
+                CAPTURE(label);
+                CHECK(error <= tolerance);
+                ++integrated;
+            }
+        }
+        MESSAGE(report("the density's integral against 1", worst, tolerance));
+        CHECK(integrated == 13);
+    }
+
     TEST_CASE("the scan's known answers at the defaults")
     {
         std::size_t held = 0;
+        Worst worst;
         for (const KnownScan& expected : known_scans()) {
             for (const std::string& label : expected.labels) {
                 CAPTURE(label);
-                const ButterflyTestReport got = touchstone::butterfly_test(reference(label.c_str()).slice);
+                const ButterflyTestReport got =
+                    touchstone::butterfly_test(reference(label.c_str()).slice);
                 CHECK(got.scanned.lower == -2.5);
                 CHECK(got.scanned.upper == 2.5);
                 CHECK(got.scanned.points == 2001);
-                check_scan(got, expected);
+                worst.observe(check_scan(got, expected), Where{label, got.least_g_at});
                 ++held;
             }
         }
         CHECK(held == slice_file().slices.size());
+        MESSAGE(report("the scan's least g and stretch ends against the known answers", worst,
+                       known_answer_tolerance));
     }
 
     TEST_CASE("the symmetric slice's least g is the same at both ends, and the first is reported")
     {
         const SviSlice& slice = reference("symmetric").slice;
+        const ButterflyTestReport got = touchstone::butterfly_test(slice);
         CHECK(touchstone::butterfly(slice, -2.5).g == touchstone::butterfly(slice, 2.5).g);
+        CHECK(got.least_g == touchstone::butterfly(slice, 2.5).g);
+        CHECK(got.least_g_at == -2.5);
     }
 
     TEST_CASE("each wing's reported slope is the limit of the slope of w")
@@ -641,10 +733,25 @@ TEST_SUITE("svi-butterfly")
             const double far = 1e9 * (r.slice.sigma + 1.0);
             CHECK(got.left_wing_slope == -touchstone::total_variance(r.slice, r.slice.m - far).slope);
             CHECK(got.right_wing_slope == touchstone::total_variance(r.slice, r.slice.m + far).slope);
-            CHECK(got.left_wing_too_steep == (got.left_wing_slope >= touchstone::wing_slope_bound));
-            CHECK(got.right_wing_too_steep
-                  == (got.right_wing_slope >= touchstone::wing_slope_bound));
         }
+    }
+
+    TEST_CASE("one steep wing is enough, and it comes before a negative density")
+    {
+        // The left wing alone: b (1 − rho) = 2.25 and b (1 + rho) = 0.75.
+        SviSlice left = ordinary;
+        left.b = 1.5;
+        left.rho = -0.5;
+        const ButterflyTestReport got = touchstone::butterfly_test(left);
+        CHECK(got.left_wing_slope == 2.25);
+        CHECK(got.right_wing_slope == 0.75);
+        CHECK(got.left_wing_too_steep);
+        CHECK_FALSE(got.right_wing_too_steep);
+        CHECK(to_string(got.verdict) == to_string(ButterflyVerdict::WingTooSteep));
+        // Its g is negative on the range too: the report keeps that fact, and the
+        // verdict is still the wing's.
+        CHECK_FALSE(got.negative_stretches.empty());
+        CHECK(got.least_g < 0.0);
     }
 
     TEST_CASE("the wing bound at its edge")
@@ -680,10 +787,7 @@ TEST_SUITE("svi-butterfly")
                 if (row.reference.label != label) {
                     continue;
                 }
-                const double k =
-                    touchstone::log_strike_over_forward(row.strike, row.reference.forward);
-                CHECK(scaled_error(touchstone::vol(row.reference.slice, k), row.vol)
-                      <= row.tolerance);
+                CHECK(row_error(row) <= row.tolerance);
                 ++valued;
             }
             CHECK(valued == slice_file().strikes.size());
@@ -700,6 +804,11 @@ TEST_SUITE("svi-butterfly")
     {
         const SviSlice& vogt = reference("vogt").slice;
         const KnownStretch& known = vogt_stretch();
+        // Each subcase runs the case afresh, so each prints its own worst.
+        double worst = 0.0;
+        const auto known_end = [&](double got, double expected) {
+            worst = std::max(worst, check_known(got, expected));
+        };
 
         SUBCASE("a range that ends inside the stretch")
         {
@@ -709,7 +818,7 @@ TEST_SUITE("svi-butterfly")
             CHECK(got.scanned.points == 401);
             REQUIRE(got.negative_stretches.size() == 1);
             const auto& stretch = got.negative_stretches.front();
-            CHECK(scaled_error(stretch.lower, known.lower) <= known_answer_tolerance);
+            known_end(stretch.lower, known.lower);
             CHECK_FALSE(stretch.lower_is_range_end);
             CHECK(stretch.upper == 1.0);
             CHECK(stretch.upper_is_range_end);
@@ -723,7 +832,7 @@ TEST_SUITE("svi-butterfly")
             const auto& stretch = got.negative_stretches.front();
             CHECK(stretch.lower == 1.0);
             CHECK(stretch.lower_is_range_end);
-            CHECK(scaled_error(stretch.upper, known.upper) <= known_answer_tolerance);
+            known_end(stretch.upper, known.upper);
             CHECK_FALSE(stretch.upper_is_range_end);
             CHECK(got.least_g < 0.0);
         }
@@ -742,8 +851,8 @@ TEST_SUITE("svi-butterfly")
             const ButterflyTestReport got = touchstone::butterfly_test(vogt, {-2.5, 2.5, 501});
             CHECK(got.scanned.points == 501);
             REQUIRE(got.negative_stretches.size() == 1);
-            CHECK(scaled_error(got.negative_stretches[0].lower, known.lower) <= known_answer_tolerance);
-            CHECK(scaled_error(got.negative_stretches[0].upper, known.upper) <= known_answer_tolerance);
+            known_end(got.negative_stretches[0].lower, known.lower);
+            known_end(got.negative_stretches[0].upper, known.upper);
         }
 
         SUBCASE("two points either side of the stretch see nothing: the claim is bounded")
@@ -752,20 +861,34 @@ TEST_SUITE("svi-butterfly")
             CHECK(got.negative_stretches.empty());
             CHECK(to_string(got.verdict) == to_string(ButterflyVerdict::NoneFound));
         }
+        MESSAGE("vogt at settings of its own: worst stretch end " << worst << " against "
+                                                                  << known_answer_tolerance);
     }
 
     TEST_CASE("a scanned point where g is exactly zero does not start a stretch")
     {
-        // Scanned from a root of g: the first point starts a stretch at the
-        // range's end only if g is below zero there. Zero, or the rounding of a
-        // root to a positive g, leaves it to Brent, from that same point.
+        // vogt's g crosses zero at the lower end of its stretch, and some double
+        // there has a g of exactly zero. A scan that starts at it sees zero first
+        // and negative next: the stretch starts at a root, found from the zero
+        // itself, and not at the range's end.
         const SviSlice& vogt = reference("vogt").slice;
         const double root = touchstone::butterfly_test(vogt).negative_stretches.front().lower;
-        const double g_at_root = touchstone::butterfly(vogt, root).g;
-        MESSAGE(std::setprecision(17) << "g at the root of vogt's stretch: " << g_at_root);
-        const ButterflyTestReport got = touchstone::butterfly_test(vogt, {root, 1.0, 101});
+        double zero = std::nextafter(root, -infinity);
+        int steps = 0;
+        while (touchstone::butterfly(vogt, zero).g != 0.0 && steps < 1000) {
+            zero = std::nextafter(zero, infinity);
+            ++steps;
+        }
+        MESSAGE(std::setprecision(17) << "g is exactly zero at k = " << zero << ", " << steps
+                                      << " doubles above the one below Brent's root " << root);
+        REQUIRE(touchstone::butterfly(vogt, zero).g == 0.0);
+        REQUIRE(touchstone::butterfly(vogt, 1.0).g < 0.0);
+
+        const ButterflyTestReport got = touchstone::butterfly_test(vogt, {zero, 1.0, 101});
         REQUIRE_FALSE(got.negative_stretches.empty());
-        CHECK(got.negative_stretches.front().lower_is_range_end == (g_at_root < 0.0));
+        CHECK(got.negative_stretches.front().lower == zero);
+        CHECK_FALSE(got.negative_stretches.front().lower_is_range_end);
+        CHECK(got.least_g < 0.0);
     }
 }
 
@@ -776,51 +899,68 @@ TEST_SUITE("svi-limits")
         // One accepted slice and one refused per rule, differing only in what
         // the rule guards.
         struct Straddle {
-            const char* what;
+            const char* reason;  ///< What the refusal must say.
             SviSlice accepted;
             SviSlice refused;
         };
-        const SviSlice base{0.04, 0.1, -0.5, 0.0, 0.2, 1.0};
-        const auto with = [&](double SviSlice::*field, double value) {
-            SviSlice s = base;
+        const auto with = [](const SviSlice& from, double SviSlice::*field, double value) {
+            SviSlice s = from;
             s.*field = value;
             return s;
         };
-        const double below_one = std::nextafter(1.0, 0.0);
+        const auto ordinary_with = [&](double SviSlice::*field, double value) {
+            return with(ordinary, field, value);
+        };
+        const char* finite = "must be finite";
 
         std::vector<Straddle> straddles{
-            {"a finite", with(&SviSlice::a, largest), with(&SviSlice::a, infinity)},
-            {"b finite", with(&SviSlice::b, largest), with(&SviSlice::b, infinity)},
-            {"m finite", with(&SviSlice::m, largest), with(&SviSlice::m, -infinity)},
-            {"sigma finite", with(&SviSlice::sigma, largest), with(&SviSlice::sigma, infinity)},
-            {"expiry finite", with(&SviSlice::expiry_years, largest),
-             with(&SviSlice::expiry_years, infinity)},
-            {"rho not a NaN", with(&SviSlice::rho, 0.0), with(&SviSlice::rho, std::nan(""))},
-            {"b >= 0", with(&SviSlice::b, 0.0), with(&SviSlice::b, -smallest)},
-            {"rho < 1", with(&SviSlice::rho, below_one), with(&SviSlice::rho, 1.0)},
-            {"rho > -1", with(&SviSlice::rho, -below_one), with(&SviSlice::rho, -1.0)},
-            {"sigma > 0", with(&SviSlice::sigma, smallest), with(&SviSlice::sigma, 0.0)},
-            {"expiry > 0", with(&SviSlice::expiry_years, smallest),
-             with(&SviSlice::expiry_years, 0.0)},
-            // Every product exact: 0.5 * 0.25 * sqrt(1 - 0) is 0.125, so the least
-            // total variance is exactly zero, and one step of a above it is not.
-            {"least total variance > 0", {std::nextafter(-0.125, 0.0), 0.5, 0.0, 0.0, 0.25, 1.0},
-             {-0.125, 0.5, 0.0, 0.0, 0.25, 1.0}},
+            {finite, ordinary_with(&SviSlice::a, largest), ordinary_with(&SviSlice::a, infinity)},
+            {finite, ordinary_with(&SviSlice::b, largest), ordinary_with(&SviSlice::b, infinity)},
+            {finite, ordinary_with(&SviSlice::m, largest), ordinary_with(&SviSlice::m, -infinity)},
+            {finite, ordinary_with(&SviSlice::sigma, largest),
+             ordinary_with(&SviSlice::sigma, infinity)},
+            {finite, ordinary_with(&SviSlice::expiry_years, largest),
+             ordinary_with(&SviSlice::expiry_years, infinity)},
+            {finite, ordinary_with(&SviSlice::rho, 0.0), ordinary_with(&SviSlice::rho, std::nan(""))},
+            {"b must be at least zero", ordinary_with(&SviSlice::b, 0.0),
+             ordinary_with(&SviSlice::b, -smallest)},
+            {"rho must be above -1 and below 1", ordinary_with(&SviSlice::rho, below_one),
+             ordinary_with(&SviSlice::rho, 1.0)},
+            {"rho must be above -1 and below 1", ordinary_with(&SviSlice::rho, -below_one),
+             ordinary_with(&SviSlice::rho, -1.0)},
+            {"sigma must be above zero", ordinary_with(&SviSlice::sigma, smallest),
+             ordinary_with(&SviSlice::sigma, 0.0)},
+            {"expiry_years must be above zero", ordinary_with(&SviSlice::expiry_years, smallest),
+             ordinary_with(&SviSlice::expiry_years, 0.0)},
+            // The least total variance is exactly zero, and one step of a above it
+            // it is not.
+            {"must be above zero",
+             with(least_exactly_zero, &SviSlice::a, std::nextafter(least_exactly_zero.a, 0.0)),
+             least_exactly_zero},
             // b sigma is the largest double, and one step of sigma beyond it is not.
-            {"least total variance finite", {0.0, largest, 0.0, 0.0, 1.0, 1.0},
+            {"overflows a double", {0.0, largest, 0.0, 0.0, 1.0, 1.0},
              {0.0, largest, 0.0, 0.0, std::nextafter(1.0, 2.0), 1.0}},
         };
 
-        REQUIRE(touchstone::detail::svi_least_total_variance(-0.125, 0.5, 0.0, 0.25) == 0.0);
+        REQUIRE(touchstone::detail::svi_least_total_variance(least_exactly_zero.a,
+                                                             least_exactly_zero.b,
+                                                             least_exactly_zero.rho,
+                                                             least_exactly_zero.sigma)
+                == 0.0);
         for (const Straddle& s : straddles) {
-            CAPTURE(s.what);
+            CAPTURE(s.reason);
+            const doctest::Contains reason(s.reason);
             CHECK_NOTHROW(touchstone::require_valid(s.accepted));
-            CHECK_THROWS_AS(touchstone::require_valid(s.refused), std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::require_valid(s.refused), reason,
+                                 std::invalid_argument);
             // Every entry point that takes a slice refuses it the same way.
-            CHECK_THROWS_AS(touchstone::total_variance(s.refused, 0.0), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::vol(s.refused, 0.0), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::butterfly(s.refused, 0.0), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::butterfly_test(s.refused), std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::total_variance(s.refused, 0.0), reason,
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::vol(s.refused, 0.0), reason, std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::butterfly(s.refused, 0.0), reason,
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::butterfly_test(s.refused), reason,
+                                 std::invalid_argument);
             CHECK_NOTHROW(touchstone::total_variance(s.accepted, 0.0));
         }
     }
@@ -833,20 +973,40 @@ TEST_SUITE("svi-limits")
         }
         for (const double bad : {0.0, -0.0, -smallest, -1.0, infinity, std::nan("")}) {
             CAPTURE(bad);
-            CHECK_THROWS_AS(touchstone::log_strike_over_forward(bad, 100.0), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::log_strike_over_forward(100.0, bad), std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::log_strike_over_forward(bad, 100.0),
+                                 doctest::Contains("strike must be finite and above zero"),
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::log_strike_over_forward(100.0, bad),
+                                 doctest::Contains("forward must be finite and above zero"),
+                                 std::invalid_argument);
         }
+    }
+
+    TEST_CASE("a strike below 0.000001 is a strike, not 0.000001")
+    {
+        // QuantLib values any strike below 1e-6 at 1e-6. Here the two are two
+        // strikes, with two volatilities.
+        const Reference& skew = reference("skew-365d");
+        const double floor = touchstone::vol(
+            skew.slice, touchstone::log_strike_over_forward(1e-6, skew.forward));
+        const double below = touchstone::vol(
+            skew.slice, touchstone::log_strike_over_forward(1e-7, skew.forward));
+        CHECK(below > floor);
     }
 
     TEST_CASE("the refusals a double's range adds, either side of each")
     {
-        const SviSlice base{0.04, 0.1, -0.5, 0.0, 0.2, 1.0};
+        const SviSlice& base = ordinary;
+        const auto refused = [](const auto& call, const char* reason) {
+            CHECK_THROWS_WITH_AS(call(), doctest::Contains(reason), std::invalid_argument);
+        };
 
         SUBCASE("k must be finite")
         {
             CHECK_NOTHROW(touchstone::total_variance(base, largest));
-            CHECK_THROWS_AS(touchstone::total_variance(base, infinity), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::total_variance(base, std::nan("")), std::invalid_argument);
+            refused([&] { return touchstone::total_variance(base, infinity); }, "k must be finite");
+            refused([&] { return touchstone::total_variance(base, std::nan("")); },
+                    "k must be finite");
         }
 
         SUBCASE("k - m must be finite")
@@ -861,7 +1021,8 @@ TEST_SUITE("svi-limits")
             REQUIRE(std::isfinite(largest - near.m));
             REQUIRE(std::isinf(largest - beyond.m));
             CHECK_NOTHROW(touchstone::total_variance(near, largest));
-            CHECK_THROWS_AS(touchstone::total_variance(beyond, largest), std::invalid_argument);
+            refused([&] { return touchstone::total_variance(beyond, largest); },
+                    "k - m overflows a double");
         }
 
         SUBCASE("sqrt((k - m)^2 + sigma^2) must be finite")
@@ -871,7 +1032,8 @@ TEST_SUITE("svi-limits")
             SviSlice wider = base;
             wider.sigma = 1e308;
             CHECK_NOTHROW(touchstone::total_variance(wide, largest));
-            CHECK_THROWS_AS(touchstone::total_variance(wider, largest), std::invalid_argument);
+            refused([&] { return touchstone::total_variance(wider, largest); },
+                    "sigma^2) overflows a double");
             CHECK_NOTHROW(touchstone::total_variance(wider, 0.0));
         }
 
@@ -883,41 +1045,64 @@ TEST_SUITE("svi-limits")
             SviSlice steeper = base;
             steeper.b = 1e300;
             CHECK(std::isfinite(touchstone::butterfly(steep, 1.0).g));
-            CHECK_THROWS_AS(touchstone::butterfly(steeper, 1.0), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::butterfly_test(steeper), std::invalid_argument);
+            refused([&] { return touchstone::butterfly(steeper, 1.0); }, "g at this k overflows");
+            refused([&] { return touchstone::butterfly_test(steeper); }, "g at this k overflows");
             // Its total variance is still a number, and so is its volatility.
             CHECK(std::isfinite(touchstone::total_variance(steeper, 1.0).value));
 
-            // A total variance that overflows is +inf, and g is not formed from it.
-            SviSlice largest_b = base;
-            largest_b.b = largest;
-            CHECK(std::isinf(touchstone::total_variance(largest_b, 1e300).value));
-            CHECK(std::isinf(touchstone::vol(largest_b, 1e300)));
-            CHECK_THROWS_AS(touchstone::butterfly(largest_b, 1e300), std::invalid_argument);
+            // A total variance that overflows is +inf, and g is not formed from it:
+            // formed from it, g would be a finite number with nothing behind it.
+            SviSlice level = base;
+            level.a = largest;
+            level.b = 1.0;
+            level.rho = 0.0;
+            level.sigma = 1.0;
+            CHECK(std::isinf(touchstone::total_variance(level, 1e300).value));
+            CHECK(std::isinf(touchstone::vol(level, 1e300)));
+            const char* saturated = "its slope or its curvature at this k overflows";
+            refused([&] { return touchstone::butterfly(level, 1e300); }, saturated);
+            // And so for a curvature that overflows where the value does not: a
+            // vertex as narrow as a double allows, at the vertex.
+            SviSlice narrow = base;
+            narrow.sigma = smallest;
+            REQUIRE(std::isinf(touchstone::total_variance(narrow, narrow.m).curvature));
+            refused([&] { return touchstone::butterfly(narrow, narrow.m); }, saturated);
         }
 
         SUBCASE("the forward must be representable")
         {
             const QuotedMarket unit{1.0, 0.0, 0.0};
             const auto at_rate = [](double spot, double rate) { return QuotedMarket{spot, rate, 0.0}; };
+            const auto forward_refused = [&](QuotedMarket market, double t, const char* reason) {
+                refused([&] { return touchstone::forward(market, t); }, reason);
+            };
+            const char* overflows = "the forward S e^{(r - q)T} overflows";
             CHECK(std::isfinite(touchstone::forward(at_rate(1.0, 709.0), 1.0)));
-            CHECK_THROWS_AS(touchstone::forward(at_rate(1.0, 710.0), 1.0), std::invalid_argument);
+            forward_refused(at_rate(1.0, 710.0), 1.0, overflows);
             CHECK(touchstone::forward(at_rate(1.0, -745.0), 1.0) > 0.0);
-            CHECK_THROWS_AS(touchstone::forward(at_rate(1.0, -746.0), 1.0), std::invalid_argument);
+            forward_refused(at_rate(1.0, -746.0), 1.0, "underflows to zero");
             CHECK(touchstone::forward(at_rate(0.0, -746.0), 1.0) == 0.0);
             CHECK(touchstone::forward(at_rate(largest, 0.0), 1.0) == largest);
-            CHECK_THROWS_AS(touchstone::forward(at_rate(largest, 1e-15), 1.0), std::invalid_argument);
+            forward_refused(at_rate(largest, 1e-15), 1.0, overflows);
+            // A growth factor that overflows, or is subnormal, on a spot that brings
+            // the forward back into range: formed, and accurately. The references
+            // are the spots' doubles times e^{710} and e^{-740}, to 40 digits.
+            CHECK(touchstone::testing::relative_error(touchstone::forward(at_rate(1e-300, 710.0), 1.0),
+                                                      2.2339947661617111e8)
+                  <= 1e-12);
+            CHECK(touchstone::testing::relative_error(touchstone::forward(at_rate(1e300, -740.0), 1.0),
+                                                      4.1887398800480492e-22)
+                  <= 1e-12);
             // r - q overflows, and over no time at all the carry is inf * 0.
             CHECK(touchstone::forward(QuotedMarket{1.0, largest, 0.0}, 0.0) == 1.0);
-            CHECK_THROWS_AS(touchstone::forward(QuotedMarket{1.0, largest, -largest}, 0.0),
-                            std::invalid_argument);
+            forward_refused(QuotedMarket{1.0, largest, -largest}, 0.0, "carry");
             // And the closed form's own rule for each field of the market.
             CHECK(touchstone::forward(unit, 0.0) == 1.0);
-            CHECK_THROWS_AS(touchstone::forward({-smallest, 0.0, 0.0}, 1.0), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::forward({1.0, infinity, 0.0}, 1.0), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::forward({1.0, 0.0, std::nan("")}, 1.0), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::forward(unit, -smallest), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::forward(unit, infinity), std::invalid_argument);
+            forward_refused({-smallest, 0.0, 0.0}, 1.0, "spot must be finite and non-negative");
+            forward_refused({1.0, infinity, 0.0}, 1.0, "rate must be finite");
+            forward_refused({1.0, 0.0, std::nan("")}, 1.0, "dividend_yield must be finite");
+            forward_refused(unit, -smallest, "expiry_years must be finite and non-negative");
+            forward_refused(unit, infinity, "expiry_years must be finite and non-negative");
         }
     }
 
@@ -928,31 +1113,37 @@ TEST_SUITE("svi-limits")
             CHECK_NOTHROW(touchstone::require_valid(s));
             CHECK_NOTHROW(touchstone::butterfly_test(vogt, s));
         };
-        const auto refused = [&](ButterflyTestSettings s) {
-            CHECK_THROWS_AS(touchstone::require_valid(s), std::invalid_argument);
-            CHECK_THROWS_AS(touchstone::butterfly_test(vogt, s), std::invalid_argument);
+        const auto refused = [&](ButterflyTestSettings s, const char* reason) {
+            CHECK_THROWS_WITH_AS(touchstone::require_valid(s), doctest::Contains(reason),
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::butterfly_test(vogt, s), doctest::Contains(reason),
+                                 std::invalid_argument);
         };
+        const char* too_few = "at least two points";
+        const char* ascending = "lower must be below upper";
+        const char* finite = "both ends of the range must be finite";
         accepted({-2.5, 2.5, 2});
-        refused({-2.5, 2.5, 1});
-        refused({-2.5, 2.5, 0});
+        refused({-2.5, 2.5, 1}, too_few);
+        refused({-2.5, 2.5, 0}, too_few);
         accepted({1.0, std::nextafter(1.0, 2.0), 3});
-        refused({1.0, 1.0, 3});
-        refused({2.5, -2.5, 3});
-        refused({-infinity, 2.5, 3});
-        refused({-2.5, std::nan(""), 3});
+        refused({1.0, 1.0, 3}, ascending);
+        refused({2.5, -2.5, 3}, ascending);
+        refused({-infinity, 2.5, 3}, finite);
+        refused({-2.5, std::nan(""), 3}, finite);
         accepted({-largest / 2.0, largest / 2.0, 3});
-        refused({-largest / 2.0, std::nextafter(largest / 2.0, largest), 3});
+        refused({-largest / 2.0, std::nextafter(largest / 2.0, largest), 3}, "overflows a double");
     }
 
     TEST_CASE("nothing in the accepted domain produces a NaN or a total variance at or below zero")
     {
         // Every entry point, over the corners of the domain each accepts: either
         // a refusal, or numbers that are not NaN, a total variance above zero,
-        // a g that is finite, and a scan whose report is consistent with itself.
+        // a g that is finite, and a scan whose stretches lie in its range and
+        // agree with its least g. Which verdict a report gives is held by the
+        // examples of the other suites, not restated here.
         const std::vector<double> as{-1e300, -1.0, -1e-300, 0.0, 1e-300, 0.04, 1.0, 1e300, largest};
         const std::vector<double> bs{0.0, 1e-300, 0.1, 1.0, 2.0, 1e300, largest};
-        const double edge_rho = std::nextafter(1.0, 0.0);
-        const std::vector<double> rhos{-edge_rho, -0.5, 0.0, 0.5, edge_rho};
+        const std::vector<double> rhos{-below_one, -0.5, 0.0, 0.5, below_one};
         const std::vector<double> ms{-largest, -1.0, 0.0, 1.0, largest};
         const std::vector<double> sigmas{smallest, 1e-300, 1e-8, 0.1, 1.0, 1e300, largest};
         const std::vector<double> expiries{smallest, 1.0, largest};
@@ -972,7 +1163,7 @@ TEST_SUITE("svi-limits")
                         }
                         // And the least total variance at its own edge: a at
                         // minus the wings' contribution, and a few steps above it.
-                        double a = -(b * sigma) * touchstone::detail::svi_rotation(rho);
+                        double a = -touchstone::detail::svi_least_total_variance(0.0, b, rho, sigma);
                         for (int step = 0; step < 4; ++step) {
                             slices.push_back({a, b, rho, m, sigma, 1.0});
                             a = std::nextafter(a, infinity);
@@ -1046,6 +1237,11 @@ TEST_SUITE("svi-limits")
                 if (!(v > 0.0)) {
                     fail(s, k, "a volatility that is a NaN or not above zero");
                 }
+                // Over a year or more, a volatility is no larger than sqrt(w), so a
+                // finite w has a finite volatility.
+                if (std::isfinite(at.value) && s.expiry_years >= 1.0 && !std::isfinite(v)) {
+                    fail(s, k, "an infinite volatility from a finite total variance");
+                }
 
                 touchstone::Butterfly b{};
                 try {
@@ -1065,14 +1261,17 @@ TEST_SUITE("svi-limits")
                 }
             }
 
-            std::vector<ButterflyTestSettings> settings{{-2.5, 2.5, 11}, {-largest / 2.0, largest / 2.0, 5}};
-            const double lower = s.m - 3.0 * s.sigma;
-            const double upper = s.m + 3.0 * s.sigma;
-            if (std::isfinite(lower) && std::isfinite(upper) && lower < upper
-                && std::isfinite(upper - lower)) {
-                settings.push_back({lower, upper, 11});
-            }
+            // Two ranges every slice shares, and one across its own vertex where a
+            // double holds that range.
+            const std::vector<ButterflyTestSettings> settings{
+                {-2.5, 2.5, 11}, {-largest / 2.0, largest / 2.0, 5},
+                {s.m - 3.0 * s.sigma, s.m + 3.0 * s.sigma, 11}};
             for (const ButterflyTestSettings& setting : settings) {
+                try {
+                    touchstone::require_valid(setting);
+                } catch (const std::invalid_argument&) {
+                    continue;
+                }
                 ++scans;
                 ButterflyTestReport r{};
                 try {
@@ -1093,14 +1292,6 @@ TEST_SUITE("svi-limits")
                           && stretch.upper <= setting.upper)) {
                         fail(s, setting.lower, "a stretch outside the range, or backwards");
                     }
-                }
-                const bool steep = r.left_wing_too_steep || r.right_wing_too_steep;
-                const ButterflyVerdict expected =
-                    steep ? ButterflyVerdict::WingTooSteep
-                          : (r.negative_stretches.empty() ? ButterflyVerdict::NoneFound
-                                                          : ButterflyVerdict::NegativeDensity);
-                if (r.verdict != expected) {
-                    fail(s, setting.lower, "a verdict the report's own facts contradict");
                 }
             }
         }

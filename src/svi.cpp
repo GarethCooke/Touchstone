@@ -15,9 +15,10 @@ namespace {
 
 /// Brent's budget for one end of a stretch. Bisection alone narrows any finite
 /// bracket to its tolerance in fewer than 1,100 halvings — the widest bracket a
-/// double can hold, down to an absolute 1e-14 — and Brent's interpolation steps
-/// cost it at most a few times that. The root is always bracketed, so the budget
-/// is there to be generous rather than to be reached.
+/// double can hold, down to an absolute 1e-14 — and this is several times that.
+/// Brent's method has no proven bound that small, so a search that runs out is
+/// refused rather than reported as a root; on a bracket of one scan's spacing it
+/// takes a few dozen steps.
 constexpr std::size_t brent_budget = 4000;
 
 [[nodiscard]] double least_total_variance(const SviSlice& slice) noexcept
@@ -142,18 +143,23 @@ double forward(const QuotedMarket& market, double expiry_years)
     detail::require_valid_dividend_yield(market.dividend_yield);
     detail::require_representable_carry(market.rate, market.dividend_yield, expiry_years);
 
-    const double growth =
-        std::exp(detail::carry_time(market.rate, market.dividend_yield, expiry_years));
-    if (!std::isfinite(growth)) {
-        throw std::invalid_argument(
-            "svi: e^{(rate - dividend_yield) expiry_years} overflows a double, so the forward "
-            "cannot be formed");
+    if (market.spot == 0.0) {
+        return 0.0;
     }
-    const double value = market.spot * growth;
+    // `S e^{(r − q)T}` as a product, which is accurate to two roundings, wherever
+    // the growth factor is a normal double. Where the factor overflows or is
+    // subnormal, the forward may still be a double the product cannot reach or
+    // reaches inexactly, and it is formed from logarithms instead:
+    // `e^{ln S + (r − q)T}`, accurate to about |ln S + (r − q)T| roundings. Where
+    // the factor is normal and the product overflows, the forward does too.
+    const double carry = detail::carry_time(market.rate, market.dividend_yield, expiry_years);
+    const double growth = std::exp(carry);
+    const double value = std::isnormal(growth) ? market.spot * growth
+                                               : std::exp(std::log(market.spot) + carry);
     if (!std::isfinite(value)) {
         throw std::invalid_argument("svi: the forward S e^{(r - q)T} overflows a double");
     }
-    if (value == 0.0 && market.spot > 0.0) {
+    if (value == 0.0) {
         throw std::invalid_argument("svi: the forward S e^{(r - q)T} underflows to zero");
     }
     return value;
@@ -225,7 +231,12 @@ ButterflyTestReport butterfly_test(const SviSlice& slice, const ButterflyTestSet
     RootSearch search{};
     search.max_iterations = brent_budget;
     const auto root_between = [&](double one, double other) {
-        return brent(g_at, one, other, search).root;
+        const RootResult found = brent(g_at, one, other, search);
+        if (!found.converged) {
+            throw std::runtime_error(
+                "butterfly test: the root search for the end of a stretch ran out of steps");
+        }
+        return found.root;
     };
 
     ButterflyTestReport report{};
