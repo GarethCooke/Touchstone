@@ -1,0 +1,35 @@
+# git diff --stat 46183c7 9d1d436
+#
+# 46183c7 is main, where m/T7 branched. 9d1d436 is the last commit before the evidence pack.
+# The pack's own commit adds docs/evidence/T7/summary.md, review.md, build.txt, tests.txt,
+# diff.txt and batch-2/log.md, and nothing else.
+
+ .github/workflows/ci.yml                      |   54 ++
+ CMakeLists.txt                                |    2 +
+ docs/briefs/T7-batch-1-golden.md              |  445 +++++++++++++++
+ docs/briefs/T7-batch-2-slice.md               |  400 +++++++++++++
+ docs/evidence/T7/batch-1/log.md               |  111 ++++
+ docs/evidence/T7/batch-1/outputs.txt          |  167 ++++++
+ golden/README.md                              |   14 +-
+ golden/SVI-SCHEMA.md                          |  335 +++++++++++
+ golden/generate_american_vanilla.py           |   82 +--
+ golden/generate_bs_vanilla.py                 |   98 +---
+ golden/generate_heston_quotes.py              |  286 ++++++++++
+ golden/generate_svi_slice.py                  |  233 ++++++++
+ golden/generator_common.py                    |  124 ++++
+ golden/heston_quotes_quantlib_2026-12-10.json |  193 +++++++
+ golden/svi_slice.json                         |  819 +++++++++++++++++++++++++++
+ golden/verifier_common.py                     |  128 +++++
+ golden/verify_american_vanilla.py             |   22 +-
+ golden/verify_bs_vanilla.py                   |   99 +---
+ golden/verify_heston_quotes.py                |  182 ++++++
+ golden/verify_svi_slice.py                    |  146 +++++
+ include/touchstone/black_scholes.hpp          |    4 +
+ include/touchstone/detail/checks.hpp          |   59 +-
+ include/touchstone/detail/scales.hpp          |   24 +
+ include/touchstone/svi.hpp                    |  280 ++++++++++
+ src/black_scholes.cpp                         |   23 +-
+ src/svi.cpp                                   |  298 ++++++++++
+ tests/CMakeLists.txt                          |    8 +-
+ tests/test_svi.cpp                            | 1367 +++++++++++++++++++++++++++++++++++++++++++++
+ 28 files changed, 5748 insertions(+), 255 deletions(-)

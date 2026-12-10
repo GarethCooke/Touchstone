@@ -20,6 +20,7 @@ add_executable(touchstone_tests
     test_bump_greeks.cpp
     test_american.cpp
     test_three_way.cpp
+    test_svi.cpp
     american_file.cpp)
 
 target_link_libraries(touchstone_tests
@@ -46,14 +47,17 @@ target_compile_definitions(touchstone_tests
             TOUCHSTONE_AMERICAN_PATH="${PROJECT_SOURCE_DIR}/golden/american_vanilla.json"
             TOUCHSTONE_PATHS_FIXTURE_PATH="${PROJECT_SOURCE_DIR}/golden/paths-known-answers.json"
             TOUCHSTONE_NORMAL_FIXTURE_PATH="${PROJECT_SOURCE_DIR}/golden/normal-known-answers.json"
-            TOUCHSTONE_EXPERIMENT_2_11_PATH="${PROJECT_SOURCE_DIR}/experiments/2_11_where_it_breaks.json")
+            TOUCHSTONE_EXPERIMENT_2_11_PATH="${PROJECT_SOURCE_DIR}/experiments/2_11_where_it_breaks.json"
+            TOUCHSTONE_SVI_SLICE_PATH="${PROJECT_SOURCE_DIR}/golden/svi_slice.json"
+            TOUCHSTONE_HESTON_QUOTES_PATH="${PROJECT_SOURCE_DIR}/golden/heston_quotes_quantlib_2026-12-10.json")
 
 # One ctest entry per suite, so a red run names the misunderstanding rather than
 # just the binary; plus one entry that runs the whole binary, so a mistyped
 # filter above can leave a suite unregistered but never unrun.
 foreach(suite IN ITEMS normal rng closed-form parity limits monte-carlo euler
                        associations tridiagonal pde implied-vol implied-vol-safeguarded
-                       bump-greeks american three-way contract paths)
+                       bump-greeks american three-way contract paths
+                       svi svi-butterfly svi-limits)
     add_test(NAME ts_${suite}
              COMMAND touchstone_tests --test-suite=${suite} --success=false)
 endforeach()

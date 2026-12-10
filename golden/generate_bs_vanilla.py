@@ -26,27 +26,25 @@ Usage::
 
 from __future__ import annotations
 
-import argparse
-import json
-import sys
 from pathlib import Path
 
 import QuantLib as ql
 
-# --------------------------------------------------------------------------------------
-# Fixed conventions
-# --------------------------------------------------------------------------------------
-# The evaluation date is fixed in source so that the file does not change when the clock
-# does. Its absolute value is arbitrary and carries no meaning: every quantity below is a
-# function of the year fraction to expiry, not of the calendar.
-EVALUATION_DATE = ql.Date(1, ql.January, 2026)
+from generator_common import (
+    OPTION_TYPES,
+    black_scholes_merton_process,
+    expiry_date,
+    expiry_years,
+    oracle_calendar,
+    oracle_identity,
+    output_arguments,
+    serialise,
+    use_evaluation_date,
+    write_output,
+)
 
-# Actual/365 Fixed with a null calendar. Expiries are whole numbers of days, so the year
-# fraction QuantLib computes is exactly days / 365 -- no rounding sits between the grid
-# definition and the number the C++ will be handed.
-DAY_COUNT = ql.Actual365Fixed()
-CALENDAR = ql.NullCalendar()
-
+# The evaluation date, the day count and the calendar are generator_common's, shared with
+# every other QuantLib generator here.
 SCHEMA_ID = "touchstone/golden/bs_vanilla@1"
 
 # --------------------------------------------------------------------------------------
@@ -63,7 +61,6 @@ VOLS = [0.05, 0.15, 0.30, 0.60]
 RATES = [-0.005, 0.01, 0.05]  # a negative rate is a normal market state, not an edge case
 YIELDS = [0.0, 0.02, 0.05]
 EXPIRY_DAYS = [91, 365, 730, 1826]  # ~3m, 1y, 2y, ~5y
-OPTION_TYPES = [("call", ql.Option.Call), ("put", ql.Option.Put)]
 
 # --------------------------------------------------------------------------------------
 # The edge block
@@ -129,20 +126,10 @@ def price_one(
     expiry_days: int,
 ) -> dict[str, float]:
     """Price one European vanilla and return its value and Greeks, unmodified."""
-    today = EVALUATION_DATE
-    spot_handle = ql.QuoteHandle(ql.SimpleQuote(spot))
-    rate_ts = ql.YieldTermStructureHandle(ql.FlatForward(today, rate, DAY_COUNT))
-    dividend_ts = ql.YieldTermStructureHandle(
-        ql.FlatForward(today, dividend_yield, DAY_COUNT)
-    )
-    vol_ts = ql.BlackVolTermStructureHandle(
-        ql.BlackConstantVol(today, CALENDAR, vol, DAY_COUNT)
-    )
-    process = ql.BlackScholesMertonProcess(spot_handle, dividend_ts, rate_ts, vol_ts)
-
-    expiry = today + ql.Period(expiry_days, ql.Days)
+    process = black_scholes_merton_process(spot, vol, rate, dividend_yield)
     option = ql.VanillaOption(
-        ql.PlainVanillaPayoff(option_type, strike), ql.EuropeanExercise(expiry)
+        ql.PlainVanillaPayoff(option_type, strike),
+        ql.EuropeanExercise(expiry_date(expiry_days)),
     )
     option.setPricingEngine(ql.AnalyticEuropeanEngine(process))
 
@@ -175,7 +162,7 @@ def make_case(
         "rate": rate,
         "dividend_yield": dividend_yield,
         "expiry_days": expiry_days,
-        "expiry_years": expiry_days / 365.0,
+        "expiry_years": expiry_years(expiry_days),
     }
     case.update(
         price_one(option_type, spot, strike, vol, rate, dividend_yield, expiry_days)
@@ -213,7 +200,7 @@ def build_edge_block() -> list[dict]:
 
 
 def build_document() -> dict:
-    ql.Settings.instance().evaluationDate = EVALUATION_DATE
+    use_evaluation_date()
     return {
         "schema": SCHEMA_ID,
         "generator": "golden/generate_bs_vanilla.py",
@@ -223,13 +210,9 @@ def build_document() -> dict:
             "constant continuous dividend yield, constant volatility, European exercise"
         ),
         "oracle": {
-            "library": "QuantLib",
-            "version": ql.__version__,
-            "binding": "QuantLib-Python",
+            **oracle_identity(),
             "engine": "AnalyticEuropeanEngine on BlackScholesMertonProcess",
-            "day_count": "Actual/365 Fixed",
-            "calendar": "NullCalendar",
-            "evaluation_date": EVALUATION_DATE.ISO(),
+            **oracle_calendar(),
         },
         "conventions": CONVENTIONS,
         "tolerances": {
@@ -256,34 +239,8 @@ def build_document() -> dict:
     }
 
 
-def serialise(doc: dict) -> str:
-    """Serialise with one case per line.
-
-    ``json.dump`` with an indent would quadruple the file for no gain; without one it would
-    put 7200 cases on a single line, and every regeneration would show as one changed line.
-    One case per line means git diffs name the rows that moved.
-    """
-    head = {k: v for k, v in doc.items() if k not in ("cases", "edge_cases")}
-    out = [json.dumps(head, indent=2)[:-2].rstrip()]  # drop the closing brace, keep the rest
-    for key in ("cases", "edge_cases"):
-        out.append(',\n  "%s": [' % key)
-        rows = [
-            "    " + json.dumps(case, separators=(",", ":")) for case in doc[key]
-        ]
-        out.append("\n" + ",\n".join(rows) + "\n  ]")
-    out.append("\n}\n")
-    return "".join(out)
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--stdout", action="store_true", help="write to stdout instead of the JSON file"
-    )
-    parser.add_argument(
-        "--out", type=Path, default=None, help="write somewhere other than golden/bs_vanilla.json"
-    )
-    args = parser.parse_args()
+    args = output_arguments(__doc__)
 
     doc = build_document()
     doc["counts"] = {
@@ -291,14 +248,11 @@ def main() -> int:
         "edge_cases": len(doc["edge_cases"]),
         "total": len(doc["cases"]) + len(doc["edge_cases"]),
     }
-    text = serialise(doc)
+    text = serialise(doc, ("cases", "edge_cases"))
 
-    if args.stdout:
-        sys.stdout.write(text)
+    destination = write_output(text, args, Path(__file__).with_name("bs_vanilla.json"))
+    if destination is None:
         return 0
-
-    destination = args.out or Path(__file__).with_name("bs_vanilla.json")
-    destination.write_text(text, encoding="utf-8", newline="\n")
     print(
         f"wrote {destination} — QuantLib {doc['oracle']['version']}, "
         f"{doc['counts']['cases']} cases + {doc['counts']['edge_cases']} edge cases"

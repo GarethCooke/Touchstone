@@ -1,0 +1,287 @@
+# T7 · tests
+
+All runs on this machine (Windows 11, RelWithDebInfo):
+  g++ 15.2.0 (MinGW-w64)
+  clang++ 22.1.7, --target=x86_64-w64-mingw32 (flags in build.txt)
+
+Before: m/T7 at 95a6f3c, built in build-t7-base-gcc and build-t7-base-clang.
+After:  m/T7 at 9d1d436, built in build-t7-gcc and build-t7-clang.
+Each "after" run below is of 9d1d436. The evidence pack's own commit changes no code.
+
+## 1. The whole native suite, before and after
+
+| | before (95a6f3c) | after (9d1d436) |
+|---|---|---|
+| ctest, g++ | 18/18 passed | 21/21 passed |
+| ctest, clang | 18/18 passed | 21/21 passed |
+| doctest, g++ | 127 cases, 4,203,657 assertions, 0 failed | 153 cases, 4,206,392 assertions, 0 failed |
+| doctest, clang | 127 cases, 4,203,657 assertions, 0 failed | 153 cases, 4,206,392 assertions, 0 failed |
+
+The three new ctest entries are the suites ts_svi, ts_svi-butterfly and ts_svi-limits.
+153 = 127 + 26 new cases. 4,206,392 = 4,203,657 + 2,735 assertions in the new suites,
+so the existing suites run exactly the assertions they ran before.
+
+### 1.1 gcc, ctest
+
+Before:
+  Test  #1: ts_normal ........................   Passed
+  Test  #2: ts_rng ...........................   Passed
+  Test  #3: ts_closed-form ...................   Passed
+  Test  #4: ts_parity ........................   Passed
+  Test  #5: ts_limits ........................   Passed
+  Test  #6: ts_monte-carlo ...................   Passed
+  Test  #7: ts_euler .........................   Passed
+  Test  #8: ts_associations ..................   Passed
+  Test  #9: ts_tridiagonal ...................   Passed
+  Test #10: ts_pde ...........................   Passed
+  Test #11: ts_implied-vol ...................   Passed
+  Test #12: ts_implied-vol-safeguarded .......   Passed
+  Test #13: ts_bump-greeks ...................   Passed
+  Test #14: ts_american ......................   Passed
+  Test #15: ts_three-way .....................   Passed
+  Test #16: ts_contract ......................   Passed
+  Test #17: ts_paths .........................   Passed
+  Test #18: ts_all ...........................   Passed
+  100% tests passed, 0 tests failed out of 18
+
+After:
+  Test  #1: ts_normal ........................   Passed
+  Test  #2: ts_rng ...........................   Passed
+  Test  #3: ts_closed-form ...................   Passed
+  Test  #4: ts_parity ........................   Passed
+  Test  #5: ts_limits ........................   Passed
+  Test  #6: ts_monte-carlo ...................   Passed
+  Test  #7: ts_euler .........................   Passed
+  Test  #8: ts_associations ..................   Passed
+  Test  #9: ts_tridiagonal ...................   Passed
+  Test #10: ts_pde ...........................   Passed
+  Test #11: ts_implied-vol ...................   Passed
+  Test #12: ts_implied-vol-safeguarded .......   Passed
+  Test #13: ts_bump-greeks ...................   Passed
+  Test #14: ts_american ......................   Passed
+  Test #15: ts_three-way .....................   Passed
+  Test #16: ts_contract ......................   Passed
+  Test #17: ts_paths .........................   Passed
+  Test #18: ts_svi ...........................   Passed
+  Test #19: ts_svi-butterfly .................   Passed
+  Test #20: ts_svi-limits ....................   Passed
+  Test #21: ts_all ...........................   Passed
+  100% tests passed, 0 tests failed out of 21
+
+The whole binary, before:
+  [doctest] doctest version is "2.4.12"
+  [doctest] run with "--help" for options
+  [doctest] test cases:     127 |     127 passed | 0 failed | 0 skipped
+  [doctest] assertions: 4203657 | 4203657 passed | 0 failed |
+  [doctest] Status: SUCCESS!
+The whole binary, after:
+  [doctest] doctest version is "2.4.12"
+  [doctest] run with "--help" for options
+  [doctest] test cases:     153 |     153 passed | 0 failed | 0 skipped
+  [doctest] assertions: 4206392 | 4206392 passed | 0 failed |
+  [doctest] Status: SUCCESS!
+
+### 1.2 clang, ctest
+
+Before:
+  Test  #1: ts_normal ........................   Passed
+  Test  #2: ts_rng ...........................   Passed
+  Test  #3: ts_closed-form ...................   Passed
+  Test  #4: ts_parity ........................   Passed
+  Test  #5: ts_limits ........................   Passed
+  Test  #6: ts_monte-carlo ...................   Passed
+  Test  #7: ts_euler .........................   Passed
+  Test  #8: ts_associations ..................   Passed
+  Test  #9: ts_tridiagonal ...................   Passed
+  Test #10: ts_pde ...........................   Passed
+  Test #11: ts_implied-vol ...................   Passed
+  Test #12: ts_implied-vol-safeguarded .......   Passed
+  Test #13: ts_bump-greeks ...................   Passed
+  Test #14: ts_american ......................   Passed
+  Test #15: ts_three-way .....................   Passed
+  Test #16: ts_contract ......................   Passed
+  Test #17: ts_paths .........................   Passed
+  Test #18: ts_all ...........................   Passed
+  100% tests passed, 0 tests failed out of 18
+
+After:
+  Test  #1: ts_normal ........................   Passed
+  Test  #2: ts_rng ...........................   Passed
+  Test  #3: ts_closed-form ...................   Passed
+  Test  #4: ts_parity ........................   Passed
+  Test  #5: ts_limits ........................   Passed
+  Test  #6: ts_monte-carlo ...................   Passed
+  Test  #7: ts_euler .........................   Passed
+  Test  #8: ts_associations ..................   Passed
+  Test  #9: ts_tridiagonal ...................   Passed
+  Test #10: ts_pde ...........................   Passed
+  Test #11: ts_implied-vol ...................   Passed
+  Test #12: ts_implied-vol-safeguarded .......   Passed
+  Test #13: ts_bump-greeks ...................   Passed
+  Test #14: ts_american ......................   Passed
+  Test #15: ts_three-way .....................   Passed
+  Test #16: ts_contract ......................   Passed
+  Test #17: ts_paths .........................   Passed
+  Test #18: ts_svi ...........................   Passed
+  Test #19: ts_svi-butterfly .................   Passed
+  Test #20: ts_svi-limits ....................   Passed
+  Test #21: ts_all ...........................   Passed
+  100% tests passed, 0 tests failed out of 21
+
+The whole binary, before:
+  [doctest] doctest version is "2.4.12"
+  [doctest] run with "--help" for options
+  [doctest] test cases:     127 |     127 passed | 0 failed | 0 skipped
+  [doctest] assertions: 4203657 | 4203657 passed | 0 failed |
+  [doctest] Status: SUCCESS!
+The whole binary, after:
+  [doctest] doctest version is "2.4.12"
+  [doctest] run with "--help" for options
+  [doctest] test cases:     153 |     153 passed | 0 failed | 0 skipped
+  [doctest] assertions: 4206392 | 4206392 passed | 0 failed |
+  [doctest] Status: SUCCESS!
+
+## 2. The existing suites print what they printed
+
+Each binary was run whole, before and after, on each compiler. With the blocks that the svi
+suites print and doctest's closing totals set aside, the output is the same, line for line:
+63 blocks and 715 lines on g++, and the same on clang.
+
+A first comparison found one difference. test_tridiagonal's Poisson message printed
+1.2549945501705295e-05 where it had printed 1.25e-05: the same number, at a different
+precision. A std::setprecision(17) streamed inside one of test_svi.cpp's MESSAGEs had stayed set
+on doctest's shared stream. 9d1d436 formats that message in its own stream, and the comparison
+above is after that fix.
+
+## 3. Section E's tolerances and the measured worst cases
+
+The scaling is |actual - reference| / max(|reference|, 1) unless the row says otherwise.
+Each worst case is printed by its test (§5). Every number is the same on g++ and clang:
+the svi suites' printed lines are identical on the two.
+
+| # | What agrees with what | Tolerance | Brief's Python | g++ 15.2 | clang 22.1 |
+|---|---|---|---|---|---|
+| 1 | vol against svi_slice.json, all 507 rows | 1e-12 (the file's) | 0 / 2.2e-16 | 2.22e-16 (wing-slope-2, K=20) | 2.22e-16 |
+| 2 | slope w' against a central difference, step sigma/10,000 | 1e-7 | 3.6e-9 | 3.58e-9 (wing-slope-4, k=-0.1) | 3.58e-9 |
+| 3 | curvature w'' against a second difference, step sigma/1,000 | 1e-4 | 4.1e-6 (sharp-vertex) | 6.46e-6 (sharp-vertex, k=-1.4) | 6.46e-6 |
+| 4 | density p/K against e^{rT} x second difference of calls, h = 0.0001 K, as a fraction of the slice's peak | 1e-4 | 6.3e-5 (sharp-vertex) | 6.29e-5 (sharp-vertex, K=105) | 6.29e-5 |
+| 4a | the same: fails-near-the-money | 1e-4 | 2.9e-5 | 2.88e-5 | 2.88e-5 |
+| 4b | the same: one-day | 1e-4 | 1.8e-5 | 1.82e-5 | 1.82e-5 |
+| 4c | the same: the other sixteen | 1e-4 | under 4e-6 | at most 2.44e-6 (least-variance-1e-8) | the same |
+| 5 | sign of g against the sign of each butterfly, where the density is at least 1e-6 of the peak | none differ | none of 643 | 0 of 643 (64 with g < 0) | 0 of 643 |
+
+Row 3's worst is larger than the brief's 4.1e-6, and inside the tolerance by a factor of 15. It
+is at k = -1.4 on sharp-vertex (sigma = 0.005, so the step is 5e-6). There w is about 0.23 and
+w'' about 9e-7. A second difference at that step carries a rounding error of order
+eps * w / step^2, about 1e-6 to 1e-5, so the worst case is the difference's noise, not the
+formula's.
+
+The other tolerances the svi tests hold:
+
+| What | Tolerance | g++ and clang |
+|---|---|---|
+| The scan's known answers: least g and each stretch end, at the defaults | 1e-9 | 9.44e-16 (wing-slope-2) |
+| Its least g's k, exactly as known | 1e-12 absolute | holds |
+| vogt at five settings of its own (a range ending inside the stretch, one starting inside it, one missing it, fewer points, two points) | 1e-9 | 3.53e-16 |
+| The density integrates to 1, on the 13 slices whose scan finds nothing | 1e-9 | 1.33e-13 (sharp-vertex) |
+| The flat slice's density against the normal density | 1e-15 | 2.22e-16 |
+| The forward against the market file's, at 91, 182, 365, 730 days | 1e-14 relative | 0 |
+| log_strike_over_forward + forward_log_moneyness | 4 ulps of max(1, abs(k)) | 1.12 ulps |
+| The forward from logarithms, against 40-digit values (two markets) | 1e-12 relative | holds |
+| QuantLib's two too-steep slices (wing-slope-3, -4), held to the file | 1e-12 | holds (part of row 1) |
+
+None of the scan's known answers differed from the brief's by more than 1e-9: the worst is
+9.44e-16.
+
+The sweep of section C (test "nothing in the accepted domain produces a NaN or a total variance
+at or below zero"), the same on both compilers:
+  24,901 slices accepted, 13,075 refused
+  447,530 points valued; 38,388 k refused as unrepresentable; 100,495 total variances +inf
+  161,503 butterflies refused; 60,351 scans, 31,230 refused
+  0 NaN; 0 total variances at or below zero; every finite w with T >= 1 a finite vol
+The forward and coordinate sweep: 49 pairs; 946 forwards formed, 769 refused.
+
+## 4. The new tests
+
+tests/test_svi.cpp, 26 cases in three suites (ctest: ts_svi, ts_svi-butterfly, ts_svi-limits).
+
+svi:
+  the slice file is what these tests were written against
+  every volatility in the slice file, to the file's tolerance
+  the slope against a central difference of the value
+  the curvature against a second difference of the value
+  the flat slice: one volatility, g of one, and a normal density
+  the forward, against the generated market's
+  log_strike_over_forward is minus the closed form's forward_log_moneyness
+  a slice on which equation 3.1 as written rounds to a total variance of zero
+svi-butterfly:
+  the density against the second difference of closed-form call prices
+  the sign of g against the sign of each butterfly of prices
+  the density integrates to one on the slices whose scan finds nothing
+  the scan's known answers at the defaults
+  the symmetric slice's least g is the same at both ends, and the first is reported
+  each wing's reported slope is the limit of the slope of w
+  one steep wing is enough, and it comes before a negative density
+  the wing bound at its edge
+  QuantLib values two slices that the library reports too steep
+  the scan at settings of its own, on vogt
+  a scanned point where g is exactly zero does not start a stretch
+svi-limits:
+  every refusal of the slice, at its boundary
+  every refusal of a strike and a forward, at its boundary
+  a strike below 0.000001 is a strike, not 0.000001
+  the refusals a double's range adds, either side of each
+  every refusal of the scan's settings, at its boundary
+  nothing in the accepted domain produces a NaN or a total variance at or below zero
+  the forward and the coordinate over the corners of their domains
+
+## 5. What the svi suites print (g++; clang prints the same lines)
+
+  vol against QuantLib, every row of 507: worst 2.22e-16 against 1e-12 at [wing-slope-2] K=20
+  slope against a central difference: worst 3.58e-09 against 1e-07 at [wing-slope-4] k=-0.10000000000000009
+  curvature against a second difference: worst 6.46e-06 against 0.0001 at [sharp-vertex] k=-1.3999999999999999
+  flat slice's density against the normal: worst 2.22e-16 against 1e-15
+  forward against the market file: worst 0 against 1e-14
+  k plus forward_log_moneyness: worst 1.12 ulps of max(1, |k|), against 4
+  skew-91d: worst 3.67e-07 against 0.0001 at [skew-91d] K=102.5
+  skew-182d: worst 1.57e-07 against 0.0001 at [skew-182d] K=105
+  skew-365d: worst 2.22e-07 against 0.0001 at [skew-365d] K=25
+  skew-730d: worst 6.26e-07 against 0.0001 at [skew-730d] K=20
+  symmetric: worst 1.85e-07 against 0.0001 at [symmetric] K=20
+  flat: worst 1.33e-07 against 0.0001 at [flat] K=40
+  vogt: worst 1.37e-07 against 0.0001 at [vogt] K=20
+  fails-near-the-money: worst 2.88e-05 against 0.0001 at [fails-near-the-money] K=105
+  wing-slope-2: worst 1.88e-07 against 0.0001 at [wing-slope-2] K=25
+  wing-slope-3: worst 1.43e-07 against 0.0001 at [wing-slope-3] K=20
+  wing-slope-4: worst 1.16e-07 against 0.0001 at [wing-slope-4] K=30
+  sharp-vertex: worst 6.29e-05 against 0.0001 at [sharp-vertex] K=105
+  rho-near-plus-one: worst 1.24e-07 against 0.0001 at [rho-near-plus-one] K=102.5
+  rho-near-minus-one: worst 1.45e-07 against 0.0001 at [rho-near-minus-one] K=105
+  least-variance-1e-8: worst 2.44e-06 against 0.0001 at [least-variance-1e-8] K=110
+  one-day: worst 1.82e-05 against 0.0001 at [one-day] K=100
+  ten-years: worst 1.74e-06 against 0.0001 at [ten-years] K=20
+  tiny-forward: worst 2.22e-07 against 0.0001 at [tiny-forward] K=25
+  large-forward: worst 2.22e-07 against 0.0001 at [large-forward] K=25
+  density against prices, as a fraction of the peak: worst 6.29e-05 against 0.0001 at [sharp-vertex] K=105
+  sign of g against prices: 0 differ, of 643 strikes compared, 64 of them with g < 0
+  the density's integral against 1: worst 1.33e-13 against 1e-09 at [sharp-vertex] step=5.0000000000000002e-05
+  the scan's least g and stretch ends against the known answers: worst 9.44e-16 against 1e-09 at [wing-slope-2] k=0.4700000000000002
+  vogt at settings of its own: worst stretch end 1.11e-16 against 1e-09
+  vogt at settings of its own: worst stretch end 3.53e-16 against 1e-09
+  vogt at settings of its own: worst stretch end 0 against 1e-09
+  vogt at settings of its own: worst stretch end 1.77e-16 against 1e-09
+  vogt at settings of its own: worst stretch end 0 against 1e-09
+  g is exactly zero at k = 0.64240787786938069, 2 doubles above the one below Brent's root 0.64240787786938058
+  slice sweep: 24901 slices accepted, 13075 refused; 447530 points valued, 38388 k refused as unrepresentable, 100495 total variances saturated at +inf; 161503 butterflies refused; 60351 scans, 31230 refused
+  coordinate sweep: 49 pairs; forward sweep: 946 formed, 769 refused
+
+## 6. CI
+
+Run 48609639378 on 2abd086 (the review's closure): every job passed.
+  golden file: success
+  gcc: success
+  clang: success
+  asan + ubsan: success
+  wasm / build and smoke test: success
+  wasm / the release's files, downloaded: success
+The run on the pack's commit, the branch's last, is in the pull request's checks.

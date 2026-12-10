@@ -56,6 +56,8 @@ from pathlib import Path
 
 import numpy as np
 
+from verifier_common import check_rows, norm_cdf
+
 SCHEMA_ID = "touchstone/golden/american_vanilla@1"
 
 # The verifier's own tree. Deliberately a different scheme and a different step count from
@@ -84,15 +86,14 @@ def fail(message: str) -> None:
 
 
 def norm_cdf_numpy(x: np.ndarray) -> np.ndarray:
-    """N(x) = 0.5 erfc(-x / sqrt 2), elementwise.
+    """verifier_common's N(x), elementwise.
 
-    The route is the one ``normal.hpp`` and ``SCHEMA.md`` both name: computing N(-x) as
-    1 - N(x) loses the left tail entirely. numpy has no erfc, and scipy is not a dependency
-    of this project, so it is a Python loop -- which costs nothing here, because it runs
-    once over a few hundred rows rather than inside the lattice.
+    numpy has no erfc, and scipy is not a dependency of this project, so it is a Python
+    loop -- which costs nothing here, because it runs once over a few hundred rows rather
+    than inside the lattice.
     """
     flat = np.asarray(x, dtype=float).ravel()
-    out = np.array([0.5 * math.erfc(-v / math.sqrt(2.0)) for v in flat])
+    out = np.array([norm_cdf(v) for v in flat])
     return out.reshape(np.shape(x))
 
 
@@ -195,14 +196,7 @@ def check_structure(doc: dict) -> None:
     if len(seen) != len(cases):
         fail("the file contains duplicate parameter sets")
 
-    for case in cases:
-        for field in doc["fields"]:
-            if field not in case:
-                fail(f"field {field!r} missing from a case: {describe(case)}")
-                return
-        if abs(case["expiry_years"] - case["expiry_days"] / 365.0) > 0:
-            fail(f"expiry_years is not expiry_days / 365 exactly: {describe(case)}")
-            return
+    check_rows("cases", cases, set(doc["fields"]), fail, describe)
 
 
 def main() -> int:

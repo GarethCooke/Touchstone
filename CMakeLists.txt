@@ -87,6 +87,7 @@ add_library(touchstone STATIC
     src/bump_greeks.cpp
     src/implied_vol.cpp
     src/pde.cpp
+    src/svi.cpp
     src/tridiagonal.cpp)
 add_library(touchstone::touchstone ALIAS touchstone)
 
@@ -111,6 +112,7 @@ set(TOUCHSTONE_HEADERS
     pde.hpp
     rng.hpp
     root_finding.hpp
+    svi.hpp
     tridiagonal.hpp
     detail/callable.hpp
     detail/checks.hpp
