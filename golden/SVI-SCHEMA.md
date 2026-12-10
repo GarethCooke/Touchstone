@@ -6,8 +6,8 @@ I4).
 
 | File | Schema id | Generator | Verifier | Read by |
 |---|---|---|---|---|
-| `svi_slice.json` | `touchstone/golden/svi_slice@1` | [`generate_svi_slice.py`](generate_svi_slice.py) | [`verify_svi_slice.py`](verify_svi_slice.py) | T7's tests of the slice |
-| `heston_quotes_quantlib_2026-12-10.json` | `touchstone/golden/heston_quotes@1` | [`generate_heston_quotes.py`](generate_heston_quotes.py) | [`verify_heston_quotes.py`](verify_heston_quotes.py) | T8's fit of slices to quotes |
+| `svi_slice.json` | `touchstone/golden/svi_slice@1` | [`generate_svi_slice.py`](generate_svi_slice.py) | [`verify_svi_slice.py`](verify_svi_slice.py) | `tests/test_svi.cpp` |
+| `heston_quotes_quantlib_2026-12-10.json` | `touchstone/golden/heston_quotes@1` | [`generate_heston_quotes.py`](generate_heston_quotes.py) | [`verify_heston_quotes.py`](verify_heston_quotes.py) | `tests/test_svi.cpp`, for its market and its forwards; T8's fit of slices to quotes |
 
 A change to the meaning of any field, or to its units, is a new schema id — not an edit to
 this one. Both files are written one row a line, as `bs_vanilla.json` is, so that `git diff`
@@ -156,8 +156,8 @@ above 10⁻⁶ and every `w` is above zero.
 ### What the slice file does not say
 
 It is QuantLib's value of the formula at each row, and nothing else. **It does not say a slice
-is free of arbitrage.** `vogt`, `fails-near-the-money` and the `wing-slope` slices are in it
-because they are not, or are at the edge.
+is free of arbitrage.** `vogt`, `fails-near-the-money`, the `wing-slope` slices and
+`least-variance-1e-8` are in it because they are not, or are at the edge.
 
 In particular, QuantLib 1.43 accepts any slice with `b (1 + |rho|) ≤ 4`
 (`checkSviParameters`, `ql/experimental/volatility/sviinterpolation.hpp`), and refuses one
