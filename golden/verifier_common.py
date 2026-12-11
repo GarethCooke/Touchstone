@@ -91,6 +91,23 @@ def check_rows(
             fail(f"{block}: expiry_years is not days/365 at {describe(row)}")
 
 
+def check_schema(doc: dict, schema_id: str, fail: Callable[[str], None]) -> None:
+    """The file names the schema its verifier reads."""
+    if doc.get("schema") != schema_id:
+        fail(f"schema is {doc.get('schema')!r}, expected {schema_id!r}")
+
+
+def check_counts(
+    doc: dict, blocks: Iterable[str], fail: Callable[[str], None], total: bool = False
+) -> None:
+    """The file's ``counts`` are exactly its blocks' lengths and, with ``total``, their sum."""
+    counts = {block: len(doc[block]) for block in blocks}
+    if total:
+        counts["total"] = sum(counts.values())
+    if doc["counts"] != counts:
+        fail(f"counts {doc['counts']} do not match {counts}")
+
+
 # --------------------------------------------------------------------------------------
 # Raw SVI, and QuantLib's evaluation of it
 # --------------------------------------------------------------------------------------

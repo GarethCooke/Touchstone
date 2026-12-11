@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -214,7 +215,7 @@ TEST_SUITE("minimise")
         CHECK(lost.point == std::array<double, 2>{0.0, 0.0});
     }
 
-    TEST_CASE("every refusal, at its boundary")
+    TEST_CASE("every refusal, at its boundary, naming its reason")
     {
         const Bowl<2> bowl{{0.0, 0.0}, {1.0, 1.0}};
         const auto with = [](auto change) {
@@ -222,32 +223,140 @@ TEST_SUITE("minimise")
             change(search);
             return search;
         };
-        const auto refused = [&](const SimplexSearch& search) {
-            CHECK_THROWS_AS(touchstone::nelder_mead(bowl, {1.0, 1.0}, search),
-                            std::invalid_argument);
+        const auto refused = [&](const SimplexSearch& search, const char* reason) {
+            CAPTURE(reason);
+            CHECK_THROWS_WITH_AS(touchstone::require_valid(search), doctest::Contains(reason),
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS((void)touchstone::nelder_mead(bowl, {1.0, 1.0}, search),
+                                 doctest::Contains(reason), std::invalid_argument);
         };
         const auto accepted = [&](const SimplexSearch& search) {
-            CHECK_NOTHROW(touchstone::nelder_mead(bowl, {1.0, 1.0}, search));
+            CHECK_NOTHROW(touchstone::require_valid(search));
+            CHECK_NOTHROW((void)touchstone::nelder_mead(bowl, {1.0, 1.0}, search));
         };
+        constexpr double tiny = std::numeric_limits<double>::denorm_min();
+        const char* step = "initial_step must be finite and above zero";
+        const char* tolerances = "x_tolerance and f_tolerance must be finite and at least zero";
 
-        refused(with([](SimplexSearch& s) { s.initial_step = 0.0; }));
-        accepted(with([](SimplexSearch& s) { s.initial_step = std::numeric_limits<double>::denorm_min(); }));
-        refused(with([](SimplexSearch& s) { s.initial_step = infinity; }));
-        refused(with([](SimplexSearch& s) { s.initial_step = not_a_number; }));
+        refused(with([](SimplexSearch& s) { s.initial_step = 0.0; }), step);
+        accepted(with([](SimplexSearch& s) { s.initial_step = tiny; }));
+        refused(with([](SimplexSearch& s) { s.initial_step = infinity; }), step);
+        refused(with([](SimplexSearch& s) { s.initial_step = not_a_number; }), step);
 
-        refused(with([](SimplexSearch& s) { s.x_tolerance = -std::numeric_limits<double>::denorm_min(); }));
+        refused(with([](SimplexSearch& s) { s.x_tolerance = -tiny; }), tolerances);
         accepted(with([](SimplexSearch& s) { s.x_tolerance = 0.0; }));
-        refused(with([](SimplexSearch& s) { s.x_tolerance = not_a_number; }));
-        refused(with([](SimplexSearch& s) { s.x_tolerance = infinity; }));
+        refused(with([](SimplexSearch& s) { s.x_tolerance = not_a_number; }), tolerances);
+        refused(with([](SimplexSearch& s) { s.x_tolerance = infinity; }), tolerances);
 
-        refused(with([](SimplexSearch& s) { s.f_tolerance = -std::numeric_limits<double>::denorm_min(); }));
+        refused(with([](SimplexSearch& s) { s.f_tolerance = -tiny; }), tolerances);
         accepted(with([](SimplexSearch& s) { s.f_tolerance = 0.0; }));
-        refused(with([](SimplexSearch& s) { s.f_tolerance = not_a_number; }));
-        refused(with([](SimplexSearch& s) { s.f_tolerance = infinity; }));
+        refused(with([](SimplexSearch& s) { s.f_tolerance = not_a_number; }), tolerances);
+        refused(with([](SimplexSearch& s) { s.f_tolerance = infinity; }), tolerances);
 
         accepted(with([](SimplexSearch& s) { s.max_evaluations = 0; }));
 
-        CHECK_THROWS_AS(touchstone::nelder_mead(bowl, {not_a_number, 1.0}), std::invalid_argument);
-        CHECK_THROWS_AS(touchstone::nelder_mead(bowl, {1.0, -infinity}), std::invalid_argument);
+        const char* start = "every coordinate of the start must be finite";
+        CHECK_THROWS_WITH_AS((void)touchstone::nelder_mead(bowl, {not_a_number, 1.0}),
+                             doctest::Contains(start), std::invalid_argument);
+        CHECK_THROWS_WITH_AS((void)touchstone::nelder_mead(bowl, {1.0, -infinity}),
+                             doctest::Contains(start), std::invalid_argument);
+    }
+
+    TEST_CASE("a budget of nothing evaluates nothing")
+    {
+        auto f = recorded<2>(rosenbrock);
+        SimplexSearch search{};
+        search.max_evaluations = 0;
+        const SimplexResult<2> found = touchstone::nelder_mead(f, {-1.2, 1.0}, search);
+        CHECK(f.values.empty());
+        CHECK(found.evaluations == 0);
+        CHECK(found.point == std::array<double, 2>{-1.2, 1.0});
+        CHECK(found.value == infinity);
+        CHECK_FALSE(found.converged);
+    }
+
+    TEST_CASE("each step is the one its coefficients make")
+    {
+        // In one variable, from 0 with a step of 1, every point the search can
+        // make is a sum of halves, quarters and whole numbers, so each is exact.
+        // A table gives the values that force each step in turn; anywhere else
+        // the function is 100.
+        const auto run = [](std::vector<std::pair<double, double>> table, std::size_t budget) {
+            auto f = recorded<1>([table](const std::array<double, 1>& x) {
+                for (const auto& [at, value] : table) {
+                    if (x[0] == at) {
+                        return value;
+                    }
+                }
+                return 100.0;
+            });
+            SimplexSearch search{};
+            search.initial_step = 1.0;
+            search.max_evaluations = budget;
+            (void)touchstone::nelder_mead(f, {0.0}, search);
+            std::vector<double> points;
+            for (const auto& point : f.points) {
+                points.push_back(point[0]);
+            }
+            return points;
+        };
+        using Points = std::vector<double>;
+
+        // The first simplex is 0 and 1. The reflection of the worst, 1, through
+        // the centroid, 0, is −1; it beats the best, so the expansion, twice as
+        // far, −2, is tried.
+        CHECK(run({{0.0, 5.0}, {1.0, 10.0}, {-1.0, 1.0}, {-2.0, 0.0}}, 4)
+              == Points{0.0, 1.0, -1.0, -2.0});
+
+        // −1 is no better than the best but better than the worst, 1: the
+        // outside contraction, halfway from the centroid to −1, is −0.5, and it
+        // is kept because it is no worse than −1. Then 0 and −0.5: the
+        // reflection, 0.5, is no better than the worst, so the inside
+        // contraction is −0.25; it is no better than the worst either, so the
+        // simplex shrinks halfway towards the best, which moves −0.5 to −0.25.
+        CHECK(run({{0.0, 0.0}, {1.0, 10.0}, {-1.0, 5.0}, {-0.5, 5.0}, {0.5, 6.0}, {-0.25, 7.0}}, 7)
+              == Points{0.0, 1.0, -1.0, -0.5, 0.5, -0.25, -0.25});
+
+        // Of two vertices with one value the first is the best, so the second,
+        // 1, is the one reflected, to −1.
+        CHECK(run({{0.0, 1.0}, {1.0, 1.0}}, 3) == Points{0.0, 1.0, -1.0});
+    }
+
+    TEST_CASE("both stopping tests must hold")
+    {
+        // A valley so steep that the simplex is within x_tolerance long before
+        // the values at its vertices are within f_tolerance: with f_tolerance
+        // too large to matter it stops there; with f_tolerance at zero it goes
+        // on until its vertices agree, within a rounding of the floor.
+        const double floor_at = std::sqrt(2.0) - 1.0;
+        const auto steep = [floor_at](const std::array<double, 1>& x) {
+            return 1e30 * (x[0] - floor_at) * (x[0] - floor_at);
+        };
+        SimplexSearch search{};
+        search.x_tolerance = 1e-6;
+
+        search.f_tolerance = 1e300;
+        const SimplexResult<1> loose = touchstone::nelder_mead(steep, {0.0}, search);
+        search.f_tolerance = 0.0;
+        const SimplexResult<1> strict = touchstone::nelder_mead(steep, {0.0}, search);
+
+        CHECK(loose.converged);
+        CHECK(strict.converged);
+        CHECK(std::abs(loose.point[0] - floor_at) > 1e-12);
+        CHECK(std::abs(strict.point[0] - floor_at) <= 1e-15);
+        CHECK(strict.evaluations > loose.evaluations);
+        MESSAGE("a steep valley: within x_tolerance alone, " << std::abs(loose.point[0] - floor_at)
+                << " from its floor in " << loose.evaluations << " evaluations; with f_tolerance "
+                << "0 as well, " << std::abs(strict.point[0] - floor_at) << " in "
+                << strict.evaluations);
+    }
+
+    TEST_CASE("the search's defaults are the header's")
+    {
+        const SimplexSearch s{};
+        CHECK(s.initial_step == 0.1);
+        CHECK(s.x_tolerance == 1e-10);
+        CHECK(s.f_tolerance == 1e-14);
+        CHECK(s.max_evaluations == 2000);
     }
 }

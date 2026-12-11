@@ -163,4 +163,18 @@ namespace touchstone::detail {
     return a + (b * sigma) * svi_rotation(rho);
 }
 
+/// `b (1 − rho)` — the slope of total variance against `k` far to the left,
+/// as a magnitude. The butterfly test reports it and the fit holds it below its
+/// limit, so both must read the same double.
+[[nodiscard]] inline double svi_left_wing_slope(double b, double rho) noexcept
+{
+    return b * (1.0 - rho);
+}
+
+/// `b (1 + rho)` — the slope of total variance against `k` far to the right.
+[[nodiscard]] inline double svi_right_wing_slope(double b, double rho) noexcept
+{
+    return b * (1.0 + rho);
+}
+
 }  // namespace touchstone::detail

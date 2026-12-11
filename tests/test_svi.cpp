@@ -142,11 +142,12 @@ const Reference& reference(const char* label)
     throw std::runtime_error(std::string("slice file: no slice labelled '") + label + "'");
 }
 
-/// The generated market: its spot, rate and dividend yield, and the forward of
-/// the first quote at each expiry.
+/// The generated market: its spot, rate and dividend yield, the forward of the
+/// first quote at each expiry, and its quotes as the file holds them.
 struct MarketFile {
     QuotedMarket market{};
     std::vector<std::pair<double, double>> forwards;  ///< (expiry_years, forward)
+    nlohmann::json quotes;
 };
 
 MarketFile load_market_file()
@@ -157,13 +158,12 @@ MarketFile load_market_file()
     const nlohmann::json document = touchstone::testing::read_json(path, "market file");
     touchstone::testing::require_schema(document, "touchstone/golden/heston_quotes@1",
                                         "market file");
-
-    MarketFile file{};
+    MarketFile file{QuotedMarket{}, {}, document.at("quotes")};
     const auto& market = document.at("market");
     file.market = QuotedMarket{market.at("spot").get<double>(), market.at("rate").get<double>(),
                                market.at("dividend_yield").get<double>()};
     int previous_days = -1;
-    for (const auto& quote : document.at("quotes")) {
+    for (const auto& quote : file.quotes) {
         const int days = quote.at("expiry_days").get<int>();
         if (days != previous_days) {
             file.forwards.emplace_back(quote.at("expiry_years").get<double>(),
@@ -1397,14 +1397,8 @@ struct MarketExpiry {
 
 std::vector<MarketExpiry> load_market_expiries()
 {
-    using touchstone::testing::fixture_path;
-    const std::string path =
-        fixture_path("TOUCHSTONE_HESTON_QUOTES_PATH", TOUCHSTONE_HESTON_QUOTES_PATH);
-    const nlohmann::json document = touchstone::testing::read_json(path, "market file");
-    touchstone::testing::require_schema(document, "touchstone/golden/heston_quotes@1",
-                                        "market file");
     std::vector<MarketExpiry> expiries;
-    for (const auto& quote : document.at("quotes")) {
+    for (const auto& quote : market_file().quotes) {
         const int days = quote.at("expiry_days").get<int>();
         if (expiries.empty() || expiries.back().days != days) {
             expiries.push_back(MarketExpiry{days, quote.at("expiry_years").get<double>(),
@@ -1533,14 +1527,39 @@ void observe_parameters(Worst& worst, const std::string& label, const SviSlice& 
     }
 }
 
-/// The largest `|vol(slice, k_i) − vol_i|` over `quotes`.
-double largest_vol_error(const SviSlice& slice, const std::vector<SviQuote>& quotes)
+/// The largest and the root-mean-square `|vol(slice, k_i) − vol_i|` over
+/// `quotes`, summed in their order.
+struct VolErrors {
+    double largest{};
+    double rms{};
+};
+
+VolErrors vol_errors(const SviSlice& slice, const std::vector<SviQuote>& quotes)
 {
-    double worst = 0.0;
+    VolErrors errors{};
+    double sum_of_squares = 0.0;
     for (const SviQuote& q : quotes) {
-        worst = std::max(worst, std::abs(touchstone::vol(slice, q.k) - q.vol));
+        const double error = touchstone::vol(slice, q.k) - q.vol;
+        errors.largest = std::max(errors.largest, std::abs(error));
+        sum_of_squares += error * error;
     }
-    return worst;
+    errors.rms = std::sqrt(sum_of_squares / static_cast<double>(quotes.size()));
+    return errors;
+}
+
+/// The sum the fit minimises, formed from the slice: each quote's error in total
+/// variance over `2 vol T`, squared.
+double first_order_objective(const SviSlice& slice, const std::vector<SviQuote>& quotes)
+{
+    double sum = 0.0;
+    for (const SviQuote& q : quotes) {
+        const double error =
+            (touchstone::total_variance(slice, q.k).value
+             - touchstone::detail::total_variance(q.vol, slice.expiry_years))
+            / touchstone::detail::total_variance_per_vol(q.vol, slice.expiry_years);
+        sum += error * error;
+    }
+    return sum;
 }
 
 /// The largest quoted total variance, `max vol_i² T`.
@@ -1571,16 +1590,16 @@ std::string to_string(const SviFitLimits& on)
     return named.empty() ? "none" : named;
 }
 
-/// Where the transcription of the method that the fit was specified from landed
-/// on the market: `(a, b, rho, m, sigma)` and the root-mean-square error, given
-/// to six digits, as a record of where the method's answer is.
+/// Where an independent implementation of the same method, in Python, lands on
+/// the market: `(a, b, rho, m, sigma)` and the root-mean-square error, recorded
+/// to six digits.
 struct Landing {
     int days;
     SviSlice slice;
     double rms_error;
 };
 
-std::vector<Landing> transcription_landings()
+std::vector<Landing> recorded_landings()
 {
     const auto at = [](int days, double a, double b, double rho, double m, double sigma,
                        double rms) {
@@ -1623,7 +1642,9 @@ TEST_SUITE("svi-fit")
     TEST_CASE("the fit file is QuantLib's fit of the market these tests read")
     {
         const FitFile& file = fit_file();
-        CHECK(file.market == "heston_quotes_quantlib_2026-12-10.json");
+        const std::string market = touchstone::testing::fixture_path(
+            "TOUCHSTONE_HESTON_QUOTES_PATH", TOUCHSTONE_HESTON_QUOTES_PATH);
+        CHECK(market.substr(market.find_last_of("/\\") + 1) == file.market);
         std::size_t row = 0;
         for (const MarketExpiry& expiry : market_expiries()) {
             for (const double strike : expiry.strikes) {
@@ -1655,14 +1676,19 @@ TEST_SUITE("svi-fit")
         MESSAGE(report("the five numbers of an exact slice, scaled", worst, tolerance));
     }
 
-    TEST_CASE("the fitted volatility at each of the market's quotes")
+    TEST_CASE("the fitted volatility at each of the market's quotes, and the report's sums")
     {
         constexpr double tolerance = 0.001;
         std::vector<double> worst;
         for (std::size_t i = 0; i < market_expiries().size(); ++i) {
             const SviFit& found = market_fits()[i];
-            worst.push_back(largest_vol_error(found.slice, market_quotes(market_expiries()[i])));
-            CHECK(found.report.max_error == worst.back());
+            const std::vector<SviQuote> quotes = market_quotes(market_expiries()[i]);
+            const VolErrors errors = vol_errors(found.slice, quotes);
+            worst.push_back(errors.largest);
+            CHECK(found.report.max_error == errors.largest);
+            CHECK(found.report.rms_error == errors.rms);
+            CHECK(found.report.objective
+                  == doctest::Approx(first_order_objective(found.slice, quotes)).epsilon(1e-6));
             CHECK(worst.back() <= tolerance);
         }
         MESSAGE("fitted vol against the market's quotes, worst by expiry: "
@@ -1695,7 +1721,7 @@ TEST_SUITE("svi-fit")
         std::ostringstream landed;
         landed << std::setprecision(9);
         Worst worst;
-        const std::vector<Landing> landings = transcription_landings();
+        const std::vector<Landing> landings = recorded_landings();
         REQUIRE(landings.size() == market_expiries().size());
         for (std::size_t i = 0; i < landings.size(); ++i) {
             const Landing& expected = landings[i];
@@ -1704,8 +1730,8 @@ TEST_SUITE("svi-fit")
             observe_parameters(worst, std::to_string(expected.days) + "d", found.slice,
                                expected.slice);
 
-            // A larger sum of squares than the transcription's, beyond the
-            // rounding of its six digits, would be a worse fit.
+            // A larger sum of squares than the recorded one, beyond the rounding
+            // of its six digits, would be a worse fit.
             const auto n = static_cast<double>(market_expiries()[i].strikes.size());
             const double ours = n * found.report.rms_error * found.report.rms_error;
             const double theirs = n * expected.rms_error * expected.rms_error;
@@ -1719,13 +1745,13 @@ TEST_SUITE("svi-fit")
             landed << "\n    " << expected.days << "d: a " << found.slice.a << ", b "
                    << found.slice.b << ", rho " << found.slice.rho << ", m " << found.slice.m
                    << ", sigma " << found.slice.sigma << "; rms " << found.report.rms_error
-                   << ", sum of squares " << ours << " (transcription " << theirs << "); max "
+                   << ", sum of squares " << ours << " (recorded " << theirs << "); max "
                    << found.report.max_error << "; on its limits: "
                    << to_string(found.report.on_limit) << "; " << found.report.evaluations
                    << " evaluations from " << found.report.starts << " starts";
         }
         CHECK(worst.value() <= tolerance);
-        MESSAGE(report("the fit's five numbers against the transcription's, scaled", worst,
+        MESSAGE(report("the fit's five numbers against the recorded landing's, scaled", worst,
                        tolerance)
                 << landed.str());
     }
@@ -1783,6 +1809,26 @@ TEST_SUITE("svi-fit")
         MESSAGE(report("wide strikes, the five numbers, scaled", worst, tolerance));
     }
 
+    TEST_CASE("a slice far wider than its quotes is recovered at its sigma")
+    {
+        // At a sigma of 300, sqrt(y² + 1) is 1 to within a part in a million
+        // over the quotes, and the inner problem's columns for A and c are that
+        // nearly the same: the solve must still tell them apart.
+        // sigma is held at the slice's own, so that only the inner problem is
+        // asked to be exact.
+        const MarketExpiry& expiry = market_expiry(365);
+        const SviSlice wide{0.02, 0.0002, -0.3, 0.05, 300.0, expiry.years};
+        SviFitSettings at_its_sigma{};
+        at_its_sigma.min_sigma = wide.sigma;
+        at_its_sigma.start_sigma = {wide.sigma};
+        const SviFit found =
+            fit(sampled(wide, expiry.strikes, expiry.forward), expiry.years, at_its_sigma);
+        CHECK(found.report.on_limit.sigma);
+        CHECK(found.report.max_error <= 1e-9);
+        MESSAGE("a slice of sigma 300 at the market's strikes: largest error "
+                << found.report.max_error << ", a " << found.slice.a << " against " << wide.a);
+    }
+
     TEST_CASE("a wing pushed past its limit is held below it, and named")
     {
         // The wing-slope slices have right-hand slopes of 2, 3 and 4; mirrored
@@ -1806,8 +1852,10 @@ TEST_SUITE("svi-fit")
                 CHECK_FALSE(scan.right_wing_too_steep);
                 CHECK(found.report.on_limit.right_wing == !mirrored);
                 CHECK(found.report.on_limit.left_wing == mirrored);
+                const double held = mirrored ? scan.left_wing_slope : scan.right_wing_slope;
+                CHECK(held >= touchstone::wing_slope_bound * (1.0 - 1e-11));
                 fitted_slopes << "\n    " << label << (mirrored ? " mirrored" : "") << ": "
-                              << (mirrored ? scan.left_wing_slope : scan.right_wing_slope);
+                              << held;
             }
         }
         MESSAGE("the steep wing's slope as fitted, below " << touchstone::wing_slope_bound << ":"
@@ -1836,31 +1884,86 @@ TEST_SUITE("svi-fit")
         // of 0.180, an a of 0.0165 and a left wing of 0.08. Holding one limit
         // can put the answer on another, and the report names those too.
         std::ostringstream named;
-        const auto held = [&](auto change, bool SviFitLimits::*limit, const char* what) {
+        const auto held = [&](auto change, bool SviFitLimits::*limit, const char* what,
+                              double largest_error) {
+            CAPTURE(what);
             SviFitSettings settings{};
             change(settings);
             const SviFit found = fit(quotes, year.years, settings);
             CHECK(found.report.on_limit.*limit);
+            CHECK(found.report.max_error == doctest::Approx(largest_error).epsilon(0.01));
             named << "\n    " << what << ": on " << to_string(found.report.on_limit)
                   << ", largest error " << found.report.max_error;
             return found.slice;
         };
-        CHECK(held([](SviFitSettings& s) { s.min_sigma = 0.3; }, &SviFitLimits::sigma,
-                   "sigma at least 0.3")
+        const SviSlice floored = held([](SviFitSettings& s) { s.min_sigma = 0.3; },
+                                      &SviFitLimits::sigma, "sigma at least 0.3", 0.00154064);
+        CHECK(floored.sigma == 0.3);
+        // The m found is the best at that sigma, not the best at a narrower
+        // one: moved either way, with the other numbers kept, it fits worse.
+        const auto moved = [&](double by) {
+            SviSlice other = floored;
+            other.m += by;
+            return first_order_objective(other, quotes);
+        };
+        CHECK(moved(1e-5) > moved(0.0));
+        CHECK(moved(-1e-5) > moved(0.0));
+        // A start below the floor starts on it.
+        CHECK(held(
+                  [](SviFitSettings& s) {
+                      s.min_sigma = 0.3;
+                      s.start_sigma = {0.001};
+                  },
+                  &SviFitLimits::sigma, "sigma at least 0.3, from a start below it", 0.00154064)
                   .sigma
               == 0.3);
         CHECK(held([](SviFitSettings& s) { s.min_a = 0.02; }, &SviFitLimits::a_floor,
-                   "a at least 0.02")
+                   "a at least 0.02", 0.000992355)
                   .a
               == 0.02);
         CHECK(held([](SviFitSettings& s) { s.max_a_over_largest_total_variance = 0.1; },
-                   &SviFitLimits::a_ceiling, "a at most a tenth of the largest total variance")
+                   &SviFitLimits::a_ceiling, "a at most a tenth of the largest total variance",
+                   0.000862855)
                   .a
               == 0.1 * largest_total_variance(quotes, year.years));
         const SviSlice gentle = held([](SviFitSettings& s) { s.max_wing_slope = 0.05; },
-                                     &SviFitLimits::left_wing, "each wing below 0.05");
-        CHECK(gentle.b * (1.0 - gentle.rho) < 0.05);
-        CHECK(gentle.b * (1.0 + gentle.rho) < 0.05);
+                                     &SviFitLimits::left_wing, "each wing below 0.05", 0.0285092);
+        CHECK(touchstone::detail::svi_left_wing_slope(gentle.b, gentle.rho) < 0.05);
+        CHECK(touchstone::detail::svi_right_wing_slope(gentle.b, gentle.rho) < 0.05);
+
+        // Both wings at once: the symmetric slice's are 0.08, and held below
+        // 0.04 the answer sits on both, which puts rho at 0.
+        SviFitSettings both{};
+        both.max_wing_slope = 0.04;
+        const Reference& symmetric = reference("symmetric");
+        const SviFit level = fit(sampled(symmetric.slice, slice_file().strikes, symmetric.forward),
+                                 symmetric.slice.expiry_years, both);
+        CHECK(level.report.on_limit.left_wing);
+        CHECK(level.report.on_limit.right_wing);
+        CHECK(level.slice.rho == 0.0);
+        CHECK(level.slice.b < 0.04);
+        CHECK(level.slice.b >= 0.04 * (1.0 - 1e-11));
+        named << "\n    the symmetric slice, each wing below 0.04: on "
+              << to_string(level.report.on_limit) << ", largest error " << level.report.max_error;
+
+        // With rho held at 0, a smile that curves down, the same on each side of
+        // k = 0, can only be fitted flat: c may not go below zero, where the
+        // slice would curve down with it.
+        SviFitSettings upright{};
+        upright.max_abs_rho = 0.0;
+        std::vector<SviQuote> frowning;
+        for (int i = -4; i <= 4; ++i) {
+            const double k = 0.1 * i;
+            frowning.push_back(SviQuote{k, 0.3 - 0.5 * k * k});
+        }
+        const SviFit flat = fit(frowning, 1.0, upright);
+        CHECK(flat.report.on_limit.flat);
+        CHECK(flat.slice.b == 0.0);
+        CHECK(flat.slice.rho == 0.0);
+        CHECK(flat.report.objective
+              == doctest::Approx(first_order_objective(flat.slice, frowning)).epsilon(1e-6));
+        named << "\n    a frown with rho held at 0: on " << to_string(flat.report.on_limit)
+              << ", largest error " << flat.report.max_error;
 
         // Five quotes are the default least; six can be asked for.
         SviFitSettings six{};
@@ -1920,6 +2023,10 @@ TEST_SUITE("svi-fit")
         refused(vol_at_2(1e-200), years, defaults, "cannot hold a quote's total variance");
         accepted(vol_at_2(1e100), years, defaults);
         refused(vol_at_2(1e200), years, defaults, "cannot hold a quote's total variance");
+        // Where 2 vol T overflows and vol² T does not.
+        constexpr double far = 1.5e308;
+        REQUIRE(std::isfinite(touchstone::detail::total_variance(0.9, far)));
+        refused(vol_at_2(0.9), far, defaults, "cannot hold a quote's total variance");
 
         // The expiry.
         const char* expiry_reason = "expiry_years must be finite and above zero";
@@ -1934,44 +2041,64 @@ TEST_SUITE("svi-fit")
             change(s);
             return s;
         };
-        refused(five, years, with([](SviFitSettings& s) { s.max_abs_rho = 1.0; }), "max_abs_rho");
-        accepted(five, years, with([](SviFitSettings& s) { s.max_abs_rho = below_one; }));
-        accepted(five, years, with([](SviFitSettings& s) { s.max_abs_rho = 0.0; }));
-        refused(five, years, with([](SviFitSettings& s) { s.max_abs_rho = -smallest; }),
-                "max_abs_rho");
-        refused(five, years,
-                with([](SviFitSettings& s) { s.max_wing_slope = std::nextafter(2.0, 3.0); }),
-                "max_wing_slope");
-        accepted(five, years, with([](SviFitSettings& s) { s.max_wing_slope = 2.0; }));
-        refused(five, years, with([](SviFitSettings& s) { s.max_wing_slope = 0.0; }),
-                "max_wing_slope");
-        refused(five, years, with([](SviFitSettings& s) { s.min_sigma = 0.0; }), "min_sigma");
-        accepted(five, years, with([](SviFitSettings& s) { s.min_sigma = smallest; }));
-        refused(five, years, with([](SviFitSettings& s) { s.min_sigma = infinity; }), "min_sigma");
-        refused(five, years, with([](SviFitSettings& s) { s.min_a = -infinity; }),
-                "min_a must be finite");
-        refused(five, years, with([](SviFitSettings& s) { s.min_a = std::nan(""); }),
-                "min_a must be finite");
-        refused(five, years,
-                with([](SviFitSettings& s) { s.max_a_over_largest_total_variance = 0.0; }),
-                "max_a_over_largest_total_variance");
-        refused(five, years,
-                with([](SviFitSettings& s) { s.max_a_over_largest_total_variance = infinity; }),
-                "max_a_over_largest_total_variance");
-        refused(five, years, with([](SviFitSettings& s) { s.min_quotes = 2; }),
-                "min_quotes must be at least three");
-        accepted(five, years, with([](SviFitSettings& s) { s.min_quotes = 3; }));
-        refused(five, years, with([](SviFitSettings& s) { s.start_m.clear(); }),
-                "at least one start_m and one start_sigma");
-        refused(five, years, with([](SviFitSettings& s) { s.start_sigma.clear(); }),
-                "at least one start_m and one start_sigma");
-        refused(five, years, with([](SviFitSettings& s) { s.start_m = {std::nextafter(1.0, 2.0)}; }),
-                "every start_m must be in [-1, 1]");
-        accepted(five, years, with([](SviFitSettings& s) { s.start_m = {1.0, -1.0}; }));
-        refused(five, years, with([](SviFitSettings& s) { s.start_sigma = {0.0}; }),
-                "every start_sigma");
-        refused(five, years, with([](SviFitSettings& s) { s.search.initial_step = 0.0; }),
-                "initial_step");
+        const auto setting_refused = [&](const SviFitSettings& s, const char* reason) {
+            CAPTURE(reason);
+            CHECK_THROWS_WITH_AS(touchstone::require_valid(s), doctest::Contains(reason),
+                                 std::invalid_argument);
+            refused(five, years, s, reason);
+        };
+        const auto setting_accepted = [&](const SviFitSettings& s) {
+            CHECK_NOTHROW(touchstone::require_valid(s));
+            accepted(five, years, s);
+        };
+        setting_accepted(defaults);
+        setting_refused(with([](SviFitSettings& s) { s.max_abs_rho = std::nan(""); }),
+                        "max_abs_rho");
+        setting_refused(with([](SviFitSettings& s) { s.max_wing_slope = std::nan(""); }),
+                        "max_wing_slope");
+        setting_refused(with([](SviFitSettings& s) { s.min_sigma = std::nan(""); }), "min_sigma");
+        setting_refused(with([](SviFitSettings& s) { s.start_m = {std::nan("")}; }),
+                        "every start_m must be in [-1, 1]");
+        setting_refused(with([](SviFitSettings& s) { s.start_sigma = {infinity}; }),
+                        "every start_sigma");
+        setting_refused(with([](SviFitSettings& s) { s.max_abs_rho = 1.0; }), "max_abs_rho");
+        setting_accepted(with([](SviFitSettings& s) { s.max_abs_rho = below_one; }));
+        setting_accepted(with([](SviFitSettings& s) { s.max_abs_rho = 0.0; }));
+        setting_refused(with([](SviFitSettings& s) { s.max_abs_rho = -smallest; }),
+                        "max_abs_rho");
+        setting_refused(
+            with([](SviFitSettings& s) { s.max_wing_slope = std::nextafter(2.0, 3.0); }),
+            "max_wing_slope");
+        setting_accepted(with([](SviFitSettings& s) { s.max_wing_slope = 2.0; }));
+        setting_refused(with([](SviFitSettings& s) { s.max_wing_slope = 0.0; }),
+                        "max_wing_slope");
+        setting_refused(with([](SviFitSettings& s) { s.min_sigma = 0.0; }), "min_sigma");
+        setting_accepted(with([](SviFitSettings& s) { s.min_sigma = smallest; }));
+        setting_refused(with([](SviFitSettings& s) { s.min_sigma = infinity; }), "min_sigma");
+        setting_refused(with([](SviFitSettings& s) { s.min_a = -infinity; }),
+                        "min_a must be finite");
+        setting_refused(with([](SviFitSettings& s) { s.min_a = std::nan(""); }),
+                        "min_a must be finite");
+        setting_refused(
+            with([](SviFitSettings& s) { s.max_a_over_largest_total_variance = 0.0; }),
+            "max_a_over_largest_total_variance");
+        setting_refused(
+            with([](SviFitSettings& s) { s.max_a_over_largest_total_variance = infinity; }),
+            "max_a_over_largest_total_variance");
+        setting_refused(with([](SviFitSettings& s) { s.min_quotes = 2; }),
+                        "min_quotes must be at least three");
+        setting_accepted(with([](SviFitSettings& s) { s.min_quotes = 3; }));
+        setting_refused(with([](SviFitSettings& s) { s.start_m.clear(); }),
+                        "at least one start_m and one start_sigma");
+        setting_refused(with([](SviFitSettings& s) { s.start_sigma.clear(); }),
+                        "at least one start_m and one start_sigma");
+        setting_refused(with([](SviFitSettings& s) { s.start_m = {std::nextafter(1.0, 2.0)}; }),
+                        "every start_m must be in [-1, 1]");
+        setting_accepted(with([](SviFitSettings& s) { s.start_m = {1.0, -1.0}; }));
+        setting_refused(with([](SviFitSettings& s) { s.start_sigma = {0.0}; }),
+                        "every start_sigma");
+        setting_refused(with([](SviFitSettings& s) { s.search.initial_step = 0.0; }),
+                        "initial_step");
 
         // The floor on a above its ceiling, for these quotes.
         const double ceiling = largest_total_variance(five, years);
@@ -1979,6 +2106,14 @@ TEST_SUITE("svi-fit")
                 with([&](SviFitSettings& s) { s.min_a = std::nextafter(ceiling, 1.0); }),
                 "floor on a is above its ceiling");
         accepted(five, years, with([&](SviFitSettings& s) { s.min_a = ceiling; }));
+
+        // The ceiling on a, the largest vol² T times its setting, overflowing.
+        const std::vector<SviQuote> high = vol_at_2(1e100);
+        accepted(high, years,
+                 with([](SviFitSettings& s) { s.max_a_over_largest_total_variance = 1e100; }));
+        refused(high, years,
+                with([](SviFitSettings& s) { s.max_a_over_largest_total_variance = 1e300; }),
+                "the ceiling on a overflows");
     }
 
     TEST_CASE("the best of the starts is the answer")
@@ -2052,7 +2187,8 @@ TEST_SUITE("svi-fit")
         // one-sided, wide and narrow, scaled in volatility from far below a
         // market's to far above it, at expiries from a day to thirty years; and
         // smiles that are flat but for a last bit. Every answer is a valid slice
-        // with a finite report, or a runtime_error.
+        // with a finite report. The fit may refuse with a runtime_error rather
+        // than return anything else, and none of these needs it to.
         const double forward = 100.0;
         const std::vector<std::vector<double>> strike_sets{
             {90.0, 95.0, 100.0, 105.0, 110.0},           // five quotes only
@@ -2110,6 +2246,76 @@ TEST_SUITE("svi-fit")
                               << " with a report that is not finite" << first_broken
                               << refusals);
         CHECK(broken == 0);
+        CHECK(refused == 0);
         CHECK(fitted > 0);
+    }
+    TEST_CASE("a flat smile is fitted flat, and a search cut short is refused")
+    {
+        // Every m and sigma fit a flat smile exactly, so the search from each
+        // start has nothing to converge on; its objective is already as small
+        // as any can be, and the fit is returned. On k that are the same on
+        // each side of zero the answer is flat to the last bit. Every start's
+        // objective is then zero, and the first start's answer, which is its
+        // own starting point, is kept.
+        std::vector<SviQuote> level;
+        for (int i = -4; i <= 4; ++i) {
+            level.push_back(SviQuote{0.1 * i, 0.2});
+        }
+        const SviFit flat = fit(level, 1.0);
+        CHECK(flat.report.on_limit.flat);
+        CHECK(flat.slice.b == 0.0);
+        CHECK(flat.slice.rho == 0.0);
+        CHECK(flat.report.max_error <= 1e-15);
+        const SviFitSettings defaults{};
+        CHECK(flat.slice.m == -defaults.start_m.front() * level.front().k);
+        // The search holds sigma as its logarithm.
+        CHECK(flat.slice.sigma == std::exp(std::log(defaults.start_sigma.front())));
+
+        const MarketExpiry& expiry = market_expiry(365);
+        SviFitSettings cut{};
+        cut.search.max_evaluations = 3;
+        CHECK_THROWS_WITH_AS((void)fit(market_quotes(expiry), expiry.years, cut),
+                             doctest::Contains("ran out of evaluations before it converged"),
+                             std::runtime_error);
+    }
+
+    TEST_CASE("the report counts every start, and every evaluation")
+    {
+        // Each start searched alone is the same search, so the fit's evaluations
+        // are theirs, less each one's own last solve, and one last solve of its own.
+        const MarketExpiry& expiry = market_expiry(365);
+        const std::vector<SviQuote> quotes = market_quotes(expiry);
+        const SviFitSettings defaults{};
+        const SviFit all = fit(quotes, expiry.years);
+        CHECK(all.report.starts == defaults.start_m.size() * defaults.start_sigma.size());
+        std::size_t searched = 0;
+        for (const double m : defaults.start_m) {
+            for (const double sigma : defaults.start_sigma) {
+                SviFitSettings one = defaults;
+                one.start_m = {m};
+                one.start_sigma = {sigma};
+                const SviFit alone = fit(quotes, expiry.years, one);
+                CHECK(alone.report.starts == 1);
+                searched += alone.report.evaluations - 1;
+            }
+        }
+        CHECK(all.report.evaluations == searched + 1);
+    }
+
+    TEST_CASE("the settings' defaults are the header's")
+    {
+        const SviFitSettings s{};
+        CHECK(s.max_abs_rho == 0.999);
+        CHECK(s.max_wing_slope == touchstone::wing_slope_bound);
+        CHECK(s.min_sigma == 0.005);
+        CHECK(s.min_a == 0.0);
+        CHECK(s.max_a_over_largest_total_variance == 1.0);
+        CHECK(s.min_quotes == 5);
+        CHECK(s.start_m == std::vector<double>{-0.5, 0.0, 0.5, 1.0});
+        CHECK(s.start_sigma == std::vector<double>{0.05, 0.2, 0.6});
+        CHECK(s.search.initial_step == 0.1);
+        CHECK(s.search.x_tolerance == 1e-11);
+        CHECK(s.search.f_tolerance == 1e-14);
+        CHECK(s.search.max_evaluations == 2000);
     }
 }

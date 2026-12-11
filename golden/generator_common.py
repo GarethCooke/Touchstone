@@ -40,6 +40,16 @@ def expiry_years(expiry_days: int) -> float:
     return expiry_days / 365.0
 
 
+def require_days_over_365(expiry_days: int, time: float, what: str) -> None:
+    """Stop unless QuantLib's ``what`` at ``expiry_days`` is exactly ``expiry_years``: the
+    time every file records is then the time QuantLib priced or fitted at."""
+    if time != expiry_years(expiry_days):
+        raise SystemExit(
+            f"QuantLib's {what} at {expiry_days} days is {time!r}, "
+            f"not {expiry_years(expiry_days)!r}"
+        )
+
+
 def expiry_date(expiry_days: int) -> ql.Date:
     return EVALUATION_DATE + ql.Period(expiry_days, ql.Days)
 

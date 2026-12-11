@@ -36,7 +36,9 @@ from pathlib import Path
 
 from verifier_common import (
     Report,
+    check_counts,
     check_rows,
+    check_schema,
     scaled_difference,
     svi_guards_acted,
     svi_total_variance,
@@ -56,16 +58,8 @@ def describe(row: dict) -> str:
 
 
 def check_structure(doc: dict, report: Report) -> None:
-    if doc.get("schema") != SCHEMA_ID:
-        report.fail(f"schema is {doc.get('schema')!r}, expected {SCHEMA_ID!r}")
-
-    counts = {
-        "cases": len(doc["cases"]),
-        "edge_cases": len(doc["edge_cases"]),
-        "total": len(doc["cases"]) + len(doc["edge_cases"]),
-    }
-    if doc["counts"] != counts:
-        report.fail(f"counts {doc['counts']} do not match {counts}")
+    check_schema(doc, SCHEMA_ID, report.fail)
+    check_counts(doc, ("cases", "edge_cases"), report.fail, total=True)
 
     fields = set(doc["fields"])
     expected_blocks = {

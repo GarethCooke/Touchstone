@@ -12,8 +12,9 @@
 // three are a least-squares problem in three unknowns inside straight-line
 // limits, which is solved exactly; only `m` and `sigma` are searched, by
 // `nelder_mead`, from a fixed set of starting points, and the best answer of
-// them all is the fit. (The paper writes SVI for variance and carries a factor
-// of `T`; in total variance against `k`, as here, there is none.)
+// them all, the first of equals, is the fit. (The paper writes SVI for variance
+// and carries a factor of `T`; in total variance against `k`, as here, there is
+// none.)
 //
 // **What is minimised.** The squared error in volatility, every quote counted
 // equally. The inner problem is linear in total variance, so each quote's error
@@ -141,8 +142,10 @@ struct SviFit {
 /// the settings; for fewer than `min_quotes` quotes; for a `k` or a volatility
 /// that is not finite, a volatility of zero or less, or two quotes at the same
 /// `k`; for an expiry that is not finite or is zero or less; where a double
-/// cannot hold a quote's total variance `vol² T` or `2 vol T` above zero; and
-/// where the floor on `a` is above its ceiling for these quotes.
+/// cannot hold a quote's total variance `vol² T` or `2 vol T` above zero; where
+/// the ceiling on `a`, `max_a_over_largest_total_variance` times the largest
+/// `vol² T`, overflows a double; and where the floor on `a` is above that
+/// ceiling.
 ///
 /// Throws `std::runtime_error`, saying why, rather than return a slice
 /// `require_valid` refuses, one whose wing is not below `max_wing_slope`, one

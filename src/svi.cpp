@@ -241,8 +241,8 @@ ButterflyTestReport butterfly_test(const SviSlice& slice, const ButterflyTestSet
 
     ButterflyTestReport report{};
     report.scanned = settings;
-    report.left_wing_slope = slice.b * (1.0 - slice.rho);
-    report.right_wing_slope = slice.b * (1.0 + slice.rho);
+    report.left_wing_slope = detail::svi_left_wing_slope(slice.b, slice.rho);
+    report.right_wing_slope = detail::svi_right_wing_slope(slice.b, slice.rho);
     report.left_wing_too_steep = report.left_wing_slope >= wing_slope_bound;
     report.right_wing_too_steep = report.right_wing_slope >= wing_slope_bound;
 

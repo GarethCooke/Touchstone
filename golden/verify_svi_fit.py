@@ -38,8 +38,10 @@ from pathlib import Path
 
 from verifier_common import (
     Report,
+    check_counts,
     check_quantlib_svi_domain,
     check_rows,
+    check_schema,
     scaled_difference,
     svi_guards_acted,
     svi_total_variance,
@@ -71,12 +73,8 @@ def read_market(doc: dict, report: Report) -> dict | None:
 
 
 def check_structure(doc: dict, market: dict, report: Report) -> None:
-    if doc.get("schema") != SCHEMA_ID:
-        report.fail(f"schema is {doc.get('schema')!r}, expected {SCHEMA_ID!r}")
-
-    counts = {"slices": len(doc["slices"]), "fits": len(doc["fits"])}
-    if doc["counts"] != counts:
-        report.fail(f"counts {doc['counts']} do not match {counts}")
+    check_schema(doc, SCHEMA_ID, report.fail)
+    check_counts(doc, ("slices", "fits"), report.fail)
     for block in ("slices", "fits"):
         check_rows(block, doc[block], set(doc["fields"][block]), report.fail,
                    lambda row: f"{row['expiry_days']}d")

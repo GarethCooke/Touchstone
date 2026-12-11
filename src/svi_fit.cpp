@@ -26,6 +26,11 @@ constexpr double wing_margin = 1.0 - 1e-12;
 
 /// A diagonal entry of a triangular factor this small, against the largest, is
 /// taken as zero: the columns it came from are dependent to within rounding.
+/// The reflections form each entry to within a few ulps of the largest, so a
+/// small multiple of epsilon is the least that is not rounding; anything much
+/// larger would discard a face that a wide `sigma` makes nearly dependent but
+/// that still holds the answer (at a `sigma` of 300 over the market's quotes,
+/// about 1e-7).
 constexpr double rank_tolerance = 64.0 * epsilon;
 
 // --- Least squares by Householder reflections -----------------------------------
@@ -561,8 +566,8 @@ SviFit fit_svi_slice(std::span<const SviQuote> quotes, double expiry_years,
         throw std::runtime_error(std::string("svi fit: the best fit is not a valid slice: ")
                                  + refused.what());
     }
-    if (!(fit.slice.b * (1.0 - fit.slice.rho) < settings.max_wing_slope)
-        || !(fit.slice.b * (1.0 + fit.slice.rho) < settings.max_wing_slope)) {
+    if (!(detail::svi_left_wing_slope(fit.slice.b, fit.slice.rho) < settings.max_wing_slope)
+        || !(detail::svi_right_wing_slope(fit.slice.b, fit.slice.rho) < settings.max_wing_slope)) {
         throw std::runtime_error("svi fit: the best fit has a wing at or above max_wing_slope");
     }
 

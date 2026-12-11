@@ -37,7 +37,7 @@ import math
 import sys
 from pathlib import Path
 
-from verifier_common import Report, black_scholes_merton, check_rows
+from verifier_common import Report, black_scholes_merton, check_counts, check_rows
 
 # Agreement threshold for this cross-check, in units of the natural scale defined below.
 # Not the golden file's own tolerance -- that is for the C++ and lives in the file's
@@ -178,13 +178,7 @@ def check_conventions(cases: list[dict], report: Report) -> None:
 
 def check_schema(document: dict, report: Report) -> None:
     fields = document["fields"]
-    expected_counts = {
-        "cases": len(document["cases"]),
-        "edge_cases": len(document["edge_cases"]),
-        "total": len(document["cases"]) + len(document["edge_cases"]),
-    }
-    if document["counts"] != expected_counts:
-        report.fail(f"counts {document['counts']} do not match {expected_counts}")
+    check_counts(document, ("cases", "edge_cases"), report.fail, total=True)
 
     axes = document["axes"]
     implied = 1

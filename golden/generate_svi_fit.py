@@ -41,6 +41,7 @@ from generator_common import (
     oracle_calendar,
     oracle_identity,
     output_arguments,
+    require_days_over_365,
     serialise,
     use_evaluation_date,
     write_output,
@@ -95,12 +96,7 @@ def fit_expiry(expiry_days: int, quotes: list[dict]) -> ql.SviInterpolatedSmileS
         *[PARAMETER_IS_FIXED] * len(PARAMETERS),
         VEGA_WEIGHTED,
     )
-    expected_years = expiry_days / 365.0
-    if section.exerciseTime() != expected_years:
-        raise SystemExit(
-            f"QuantLib's time to expiry at {expiry_days} days is {section.exerciseTime()!r}, "
-            f"not {expected_years!r}"
-        )
+    require_days_over_365(expiry_days, section.exerciseTime(), "time to expiry")
     return section
 
 
