@@ -88,6 +88,7 @@ add_library(touchstone STATIC
     src/implied_vol.cpp
     src/pde.cpp
     src/svi.cpp
+    src/svi_fit.cpp
     src/tridiagonal.cpp)
 add_library(touchstone::touchstone ALIAS touchstone)
 
@@ -114,6 +115,7 @@ set(TOUCHSTONE_HEADERS
     rng.hpp
     root_finding.hpp
     svi.hpp
+    svi_fit.hpp
     tridiagonal.hpp
     detail/callable.hpp
     detail/checks.hpp

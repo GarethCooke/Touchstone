@@ -97,6 +97,14 @@ namespace touchstone::detail {
     return total_vol * total_vol;
 }
 
+/// `2 σ T` — the derivative of the total variance `σ² T` in the volatility, so
+/// that an error in total variance divided by it is the error in volatility to
+/// first order. Associated as `(2 σ) T`.
+[[nodiscard]] inline double total_variance_per_vol(double vol, double years) noexcept
+{
+    return 2.0 * vol * years;
+}
+
 /// `(μ − σ²/2) T` — the drift of the log-price over a time, formed as
 /// `μ T − (σ√T)² / 2`. The exact GBM step and the grid's forward both read the
 /// log-price's drift from here, so they cannot form it two ways; per unit of time

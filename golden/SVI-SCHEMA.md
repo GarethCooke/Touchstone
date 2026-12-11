@@ -7,8 +7,8 @@ I4).
 | File | Schema id | Generator | Verifier | Read by |
 |---|---|---|---|---|
 | `svi_slice.json` | `touchstone/golden/svi_slice@1` | [`generate_svi_slice.py`](generate_svi_slice.py) | [`verify_svi_slice.py`](verify_svi_slice.py) | `tests/test_svi.cpp` |
-| `heston_quotes_quantlib_2026-12-10.json` | `touchstone/golden/heston_quotes@1` | [`generate_heston_quotes.py`](generate_heston_quotes.py) | [`verify_heston_quotes.py`](verify_heston_quotes.py) | `tests/test_svi.cpp`, for its market and its forwards; `tests/test_svi_fit.cpp`, for its quotes |
-| `svi_fit.json` | `touchstone/golden/svi_fit@1` | [`generate_svi_fit.py`](generate_svi_fit.py) | [`verify_svi_fit.py`](verify_svi_fit.py) | `tests/test_svi_fit.cpp` |
+| `heston_quotes_quantlib_2026-12-10.json` | `touchstone/golden/heston_quotes@1` | [`generate_heston_quotes.py`](generate_heston_quotes.py) | [`verify_heston_quotes.py`](verify_heston_quotes.py) | `tests/test_svi.cpp`, for its market and its forwards, and in its suite `svi-fit` for its quotes |
+| `svi_fit.json` | `touchstone/golden/svi_fit@1` | [`generate_svi_fit.py`](generate_svi_fit.py) | [`verify_svi_fit.py`](verify_svi_fit.py) | `tests/test_svi.cpp`, suite `svi-fit` |
 
 A change to the meaning of any field, or to its units, is a new schema id — not an edit to
 this one. Every file is written one row a line, as `bs_vanilla.json` is, so that `git diff`
