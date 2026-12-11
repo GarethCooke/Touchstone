@@ -1,16 +1,17 @@
-# `svi_slice.json` and the generated market — schema, and what each file says
+# `svi_slice.json`, the generated market and `svi_fit.json` — schema, and what each file says
 
-Two files for the volatility surface, both generated here from QuantLib-Python and both read
+Three files for the volatility surface, each generated here from QuantLib-Python and each read
 by Touchstone's C++ tests. QuantLib is the oracle and never a dependency (`CONSTITUTION.md`
 I4).
 
 | File | Schema id | Generator | Verifier | Read by |
 |---|---|---|---|---|
 | `svi_slice.json` | `touchstone/golden/svi_slice@1` | [`generate_svi_slice.py`](generate_svi_slice.py) | [`verify_svi_slice.py`](verify_svi_slice.py) | `tests/test_svi.cpp` |
-| `heston_quotes_quantlib_2026-12-10.json` | `touchstone/golden/heston_quotes@1` | [`generate_heston_quotes.py`](generate_heston_quotes.py) | [`verify_heston_quotes.py`](verify_heston_quotes.py) | `tests/test_svi.cpp`, for its market and its forwards; T8's fit of slices to quotes |
+| `heston_quotes_quantlib_2026-12-10.json` | `touchstone/golden/heston_quotes@1` | [`generate_heston_quotes.py`](generate_heston_quotes.py) | [`verify_heston_quotes.py`](verify_heston_quotes.py) | `tests/test_svi.cpp`, for its market and its forwards; `tests/test_svi_fit.cpp`, for its quotes |
+| `svi_fit.json` | `touchstone/golden/svi_fit@1` | [`generate_svi_fit.py`](generate_svi_fit.py) | [`verify_svi_fit.py`](verify_svi_fit.py) | `tests/test_svi_fit.cpp` |
 
 A change to the meaning of any field, or to its units, is a new schema id — not an edit to
-this one. Both files are written one row a line, as `bs_vanilla.json` is, so that `git diff`
+this one. Every file is written one row a line, as `bs_vanilla.json` is, so that `git diff`
 names the rows that moved. The conventions are `bs_vanilla.json`'s: Actual/365 Fixed with
 whole-day expiries, so `expiry_years` is exactly `expiry_days / 365`; the evaluation date is
 fixed in source; nothing comes from the clock; floats are written at shortest round-trip
@@ -284,6 +285,128 @@ the ladder, not by the least price.
 
 ---
 
+## `svi_fit.json` — QuantLib's own fit of the generated market
+
+### What it is
+
+**QuantLib's fit, not the library's.** For each expiry of the generated market, in the market
+file's order, QuantLib's `SviInterpolatedSmileSection` fits a raw SVI slice to that expiry's
+quotes. The file records the five numbers it found, its two errors and why it stopped, and its
+fitted volatility at each quote. The library's fit is held to these volatilities, at
+`fitted_vol`, and not to the five numbers: two fits that agree in volatility at every quote
+answer the question equally well, however they spend the parameters, and at 91 days the
+answer sits on a limit (below), where a parameter can move a long way for a small change in
+volatility.
+
+### How QuantLib is called
+
+```
+SviInterpolatedSmileSection(option_date, forward, strikes, False, 0.0, vols,
+                            a, b, sigma, rho, m,
+                            False, False, False, False, False,
+                            False)
+```
+
+- `option_date` is the evaluation date plus the expiry in days. With the evaluation date set
+  and the class's default day count, Actual/365 Fixed, its time is exactly
+  `expiry_days / 365`; the generator refuses to write if it is not.
+- `forward`, `strikes` and `vols` are the expiry's, as the market file has them.
+- `False`, `hasFloatingStrikes`: the strikes are absolute. `0.0` is an at-the-money
+  volatility that QuantLib reads only when strikes float; the fit does not depend on it.
+- The starting point: `a = 0.01`, `b = 0.05`, `sigma = 0.2`, `rho = −0.7`, `m = 0.1`.
+  QuantLib's order here is `a, b, sigma, rho, m`, as `SviSmileSection`'s is, and the
+  generator hands the five over by name, through the slice generator's
+  `quantlib_svi_parameters`.
+- The five `False` are "is fixed": every parameter is free.
+- The last `False` is `vegaWeighted`.
+
+**Why the weighting is off.** With it on, QuantLib weights each quote's squared error by its
+Black vega, normalised, so the quotes near the money count for more. The library's fit makes
+the squared error in volatility small with every quote counted equally. Off, QuantLib's
+weights are `1/n` each, and the two fits answer the same question.
+
+Everything else is QuantLib's default, read from its 1.43 source
+(`ql/math/interpolations/xabrinterpolation.hpp`,
+`ql/experimental/volatility/sviinterpolation.hpp`): Levenberg–Marquardt
+`(1e-8, 1e-8, 1e-8)`, end criteria `(60000, 100, 1e-8, 1e-8, 1e-8)`, and one fit from the
+starting point, followed by further starts from a Halton sequence only while the root-mean-square
+error exceeds QuantLib's acceptance level of 0.002. On this market the first fit is accepted
+at every expiry.
+
+**QuantLib's limit on `rho` is ±0.999999.** Its fit searches transformed variables, and maps
+one of them to `rho` as `0.999999 sin(x)`. At 91 days the answer sits on that limit:
+`rho` is −0.999999 to six digits. The library's own limit on `|rho|` is 0.999 by default, so
+there its 91-day fit sits on its own limit instead, and the fitted volatilities still agree
+within `fitted_vol`.
+
+QuantLib's fitted section values a strike through `SviSmileSection`, with the two guards
+described above for the slice file; neither acts on any row here.
+
+### Document structure
+
+```
+{
+  "schema", "generator", "documentation",
+  "market":       the market file's name,
+  "oracle":       { library, version, binding, class,
+                    arguments: { each argument above, the starting point, parameter_order,
+                                 is_fixed, vegaWeighted },
+                    defaults_relied_on: { day_count, method, end_criteria, error_accept,
+                                          use_max_error, max_guesses, note },
+                    day_count, calendar, evaluation_date },
+  "conventions":  { one line per field, stating its units },
+  "tolerances":   { fitted_vol, note },
+  "fields":       { slices: [ ... ], fits: [ ... ] },
+  "counts":       { slices, fits },
+  "slices":       [ 4 rows: one an expiry ],
+  "fits":         [ 81 rows: one a quote, in the market file's order ]
+}
+```
+
+### Fields
+
+`slices`, one row an expiry:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `expiry_days` | int | Days to expiry. The year fraction is exactly `expiry_days / 365`. |
+| `a`, `b`, `rho`, `m`, `sigma` | float | QuantLib's fitted `a()`, `b()`, `rho()`, `m()`, `sigma()`, in the library's order and meaning. |
+| `rms_error` | float | QuantLib's `rmsError()`: `sqrt(sum of squared volatility errors / (n − 1))` over the expiry's `n` quotes. |
+| `max_error` | float | QuantLib's `maxError()`: the largest `|fitted vol − quoted vol|` over the expiry's quotes. |
+| `end_criteria` | int | QuantLib's `endCriteria()`: `EndCriteria::Type` as an integer. 3 is `StationaryFunctionValue`. |
+
+`fits`, one row a quote:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `expiry_days` | int | Days to expiry. |
+| `strike` | float | `K`, as the market file has it. |
+| `vol` | float | QuantLib's fitted `volatility(strike)`: Black volatility, annualised, as a decimal. |
+
+### What the fit found
+
+Taken from the committed file. Every `end_criteria` is 3.
+
+| Days | Quotes | `rho` | `max_error` | `rms_error` |
+|---|---|---|---|---|
+| 91 | 11 | −0.999999 | 0.00082 | 0.00049 |
+| 182 | 16 | −0.98053 | 0.00070 | 0.00037 |
+| 365 | 23 | −0.81157 | 0.00038 | 0.00017 |
+| 730 | 31 | −0.67418 | 0.000042 | 0.000014 |
+
+### Tolerance
+
+| Name | Value | Compared as |
+|---|---|---|
+| `fitted_vol` | 10⁻⁴ | The library's fitted volatility at each quote against this file's `vol`, as an absolute difference in volatility: one basis point. |
+
+### Less exact than the slice file
+
+This file is an optimiser's stopping point. From other starting points, QuantLib's fitted
+volatilities moved by up to 1.8 × 10⁻⁸ on Linux and by 2.5 × 10⁻⁸ to 3.7 × 10⁻⁸ on Windows (three
+starts tried); on another platform expect differences of that order, not of a last bit, well
+inside `fitted_vol`. The committed bytes are Linux's, as for the other files.
+
 ## Regenerating and verifying
 
 ```bash
@@ -292,6 +415,8 @@ uv run golden/generate_svi_slice.py        # rewrites svi_slice.json
 uv run golden/verify_svi_slice.py          # independent check, exit 0 on pass
 uv run golden/generate_heston_quotes.py    # rewrites heston_quotes_quantlib_2026-12-10.json
 uv run golden/verify_heston_quotes.py      # independent check, exit 0 on pass
+uv run golden/generate_svi_fit.py          # rewrites svi_fit.json, from the committed market
+uv run golden/verify_svi_fit.py            # independent check, exit 0 on pass
 ```
 
 Same QuantLib version on the same machine, same bytes: each generator has been run twice and
@@ -312,11 +437,20 @@ one unbroken ascending run of the ladder, the counts the file's. And it holds th
 as above. It finds the file by its name, and fails unless exactly one
 `heston_quotes_quantlib_*.json` is in `golden/`.
 
-Neither verifier imports QuantLib.
+`verify_svi_fit.py` holds the rows of `fits` to the market file's quotes, expiry and strike,
+in its order. It re-derives every fitted volatility from its expiry's five numbers, with the
+market file's forward and year fraction, and fails above 10⁻¹³ of `max(|vol|, 1)`. It
+re-forms each expiry's `max_error` and `rms_error` from those volatilities and the quotes, by
+QuantLib's definitions, to 10⁻¹², and requires every `max_error` below 0.001. It holds every
+slice inside QuantLib's own domain (`checkSviParameters`), and that neither of QuantLib's guards
+acted on a row, by the same checks as `verify_svi_slice.py`, shared in `verifier_common.py`. And
+it holds the structure: the schema id, the counts, every row's field set, every number finite.
+
+No verifier imports QuantLib.
 
 ### The committed bytes are Linux's
 
-CI's `golden` job regenerates both files on Linux and requires the working tree to be clean,
+CI's `golden` job regenerates every file on Linux and requires the working tree to be clean,
 so the committed bytes are the bytes Linux writes. Another platform can differ in the last
 bit of a `log`, an `exp` or an integration. That moves a row's last digit, well inside
 every tolerance above, but it changes the bytes.
@@ -324,7 +458,7 @@ every tolerance above, but it changes the bytes.
 To commit a change made on another platform: commit what that machine generates and push.
 If the job then fails at a "still produces the committed file" step, it uploads what it
 regenerated, every `golden/*.json`, as an artifact named `regenerated-golden`. Download it
-(`gh run download <run-id> -n regenerated-golden`), run both verifiers on those files, and
+(`gh run download <run-id> -n regenerated-golden`), run the verifiers on those files, and
 commit them.
 
 ## Consumers
@@ -333,3 +467,4 @@ commit them.
 |---|---|---|
 | T7 — the slice | `svi_slice.json` | The library's slice volatilities, to 10⁻¹². |
 | T8 — the fit and the surface | the market | Fitting slices to the quotes, and repricing them. |
+| T8 — the fit and the surface | `svi_fit.json` | The library's fitted volatilities, to 10⁻⁴ of QuantLib's. |

@@ -1,7 +1,7 @@
 # `golden/` — committed known answers
 
 Everything the C++ tests compare against that was produced somewhere other than this
-library. Seven files, seven different origins, and the difference matters when one of them
+library. Eight files, eight different origins, and the difference matters when one of them
 disagrees with the code.
 
 | File | Origin | Read by | Documented in |
@@ -9,7 +9,8 @@ disagrees with the code.
 | `bs_vanilla.json` | Generated here by `generate_bs_vanilla.py` from QuantLib-Python (constitution I4: the oracle, never a dependency) | `tests/test_closed_form.cpp`, `tests/test_parity.cpp`, and from T3 `test_pde.cpp`, `test_implied_vol.cpp`, `test_bump_greeks.cpp`, `test_three_way.cpp` | [`SCHEMA.md`](SCHEMA.md) |
 | `american_vanilla.json` | Generated here by `generate_american_vanilla.py` from QuantLib-Python: three lattices, and what they disagreed by | `tests/test_american.cpp` | [`AMERICAN-SCHEMA.md`](AMERICAN-SCHEMA.md) |
 | `svi_slice.json` | Generated here by `generate_svi_slice.py` from QuantLib-Python's `SviSmileSection`: raw SVI slice volatilities | `tests/test_svi.cpp` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
-| `heston_quotes_quantlib_2026-12-10.json` | Generated here by `generate_heston_quotes.py` from QuantLib-Python: a Heston model's out-of-the-money mid quotes, the market every Part 4 page fits; generated, not market data | `tests/test_svi.cpp`, for its market and its forwards; T8's fit of slices to quotes | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
+| `heston_quotes_quantlib_2026-12-10.json` | Generated here by `generate_heston_quotes.py` from QuantLib-Python: a Heston model's out-of-the-money mid quotes, the market every Part 4 page fits; generated, not market data | `tests/test_svi.cpp`, for its market and its forwards; `tests/test_svi_fit.cpp`, for its quotes | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
+| `svi_fit.json` | Generated here by `generate_svi_fit.py` from QuantLib-Python's `SviInterpolatedSmileSection`: QuantLib's own SVI fit of each expiry of the generated market, vega weighting off | `tests/test_svi_fit.cpp` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
 | `rng-known-answers.json` | Copied from `touchstone-learn`, where the TypeScript implementation generated it at L0 | `tests/test_rng.cpp` | [`../docs/rng.md`](../docs/rng.md) §5 |
 | `paths-known-answers.json` | Generated here by `generate_paths.py`: `docs/rng.md` and the path sampling of the tutorial's `paths.ts`, which was retired at v1.1.0, transcribed into plain Python independently of the C++, checked against `rng-known-answers.json` before it writes | `tests/test_paths.cpp`; the tutorial's tests, since L5 | the generator's docstring, and the file's own `tolerance` and rule fields |
 | `normal-known-answers.json` | Computed at 60 decimal digits with mpmath and rounded once; written here from the references `tests/test_normal.cpp` held in its source, so that the smoke test reads the same numbers; 23 further rows for N, at `x = -t·sqrt(2)` for `t` from −26 to 26, were computed the same way | `tests/test_normal.cpp`; `wasm/smoke.test.mjs` | the file's own `references` and `tolerance_rule` fields |
@@ -22,11 +23,13 @@ where it can be checked against fifteen digits after all. A failure against the 
 the library's slice and QuantLib's disagree about the value of the same formula at the same
 parameters, which is a fault in the evaluation and says nothing about arbitrage: the file
 holds slices built to fail as well as slices that pass. A failure against the fourth means a
-fit no longer reproduces the market it was given. A failure against the fifth means the C++
+fit no longer reproduces the market it was given. A failure against the fifth means
+the library's fit and QuantLib's, given the same quotes, land on smiles more than a basis point
+of volatility apart at a quote. A failure against the sixth means the C++
 and the browser would draw different numbers from the same seed, which is the one thing the
-shared generator exists to prevent. A failure against the sixth means a path drawn
+shared generator exists to prevent. A failure against the seventh means a path drawn
 here and a path drawn by a demo have parted company, which is the same failure one step
-further along. A failure against the seventh means `N(x)` or the density has lost accuracy,
+further along. A failure against the eighth means `N(x)` or the density has lost accuracy,
 in the module or out of it.
 
 ## Provenance of the RNG copy

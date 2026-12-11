@@ -134,8 +134,8 @@ jobs:
       # The SVI slice file, re-derived from the raw SVI formula without QuantLib,
       # which catches parameters handed to QuantLib in the wrong order; and a check
       # that QuantLib's strike floor and zero-variance guard acted on no row.
-      # This step and the three after it run even when an earlier step failed, so
-      # that one run checks both files and regenerates both for the upload below.
+      # This step and every one after it run even when an earlier step failed, so
+      # that one run checks all three files and regenerates each for the upload below.
       - name: Every SVI slice row re-derived from the formula
         if: ${{ !cancelled() }}
         run: uv run --frozen golden/verify_svi_slice.py
@@ -166,6 +166,22 @@ jobs:
           git diff --exit-code -- 'golden/heston_quotes_quantlib_*.json'
           test -z "$(git ls-files --others --exclude-standard -- golden)"
 
+      # QuantLib's own SVI fit of the market: every fitted volatility re-derived from its
+      # slice, the recorded errors re-formed against the quotes, QuantLib's domain and its
+      # guards held, without QuantLib.
+      - name: Every SVI fit row re-derived from its slice
+        if: ${{ !cancelled() }}
+        run: uv run --frozen golden/verify_svi_fit.py
+
+      # A Levenberg-Marquardt fit from a fixed start: a change here means QuantLib
+      # changed, the market did, or Linux's arithmetic did.
+      - name: The SVI fit generator still produces the committed file
+        id: regenerate-svi-fit
+        if: ${{ !cancelled() }}
+        run: |
+          uv run --frozen golden/generate_svi_fit.py
+          git diff --exit-code -- golden/svi_fit.json
+
       # The committed bytes must be the bytes Linux writes. When a regeneration
       # differs, what this job wrote is the reference a machine on another
       # platform cannot produce for itself; it is kept for download.
@@ -176,7 +192,8 @@ jobs:
           steps.regenerate-american.outcome == 'failure' ||
           steps.regenerate-paths.outcome == 'failure' ||
           steps.regenerate-svi.outcome == 'failure' ||
-          steps.regenerate-market.outcome == 'failure')
+          steps.regenerate-market.outcome == 'failure' ||
+          steps.regenerate-svi-fit.outcome == 'failure')
         with:
           name: regenerated-golden
           path: golden/*.json
