@@ -94,8 +94,12 @@ def check_values(doc: dict, market: dict, report: Report) -> None:
 
     for expiry_days, group in groupby(doc["fits"], key=lambda row: row["expiry_days"]):
         rows = list(group)
-        slice_ = slices[expiry_days]
         where_slice = f"{expiry_days}d"
+        if expiry_days not in slices:
+            report.fail(f"no row of slices has the expiry {where_slice} the fits rows use, "
+                        f"so its volatilities cannot be re-derived")
+            continue
+        slice_ = slices[expiry_days]
         check_quantlib_svi_domain(
             slice_["a"], slice_["b"], slice_["rho"], slice_["sigma"], where_slice, report.fail
         )
