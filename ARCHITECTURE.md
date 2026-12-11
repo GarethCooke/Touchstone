@@ -76,7 +76,7 @@ Heston model by QuantLib; it is not market data.
   by golden/*.py)     golden/heston_quotes_*.json    │
                       golden/svi_slice.json          │
                       golden/svi_fit.json            ▼
-                    include/ + src/ ───────────► tests/  doctest; 25 ctest entries
+                    include/ + src/ ───────────► tests/  doctest; 26 ctest entries
                     the library: C++20,              ▲
                     standard library only            │  golden/rng-known-answers.json
                           │                          │  golden/paths-known-answers.json
@@ -131,7 +131,7 @@ inheritance and no virtual function anywhere in the library.
 | `nelder_mead` | `minimise.hpp` | — | first step 0.1; tolerances 1e-10 in every variable and 1e-14 in the value; 2,000 evaluations |
 | `fit_svi_slice` | `svi_fit.hpp` | — | `rho` within ±0.999; each wing's slope below 2; `sigma` at least 0.005; `a` from 0 to the largest quoted total variance; at least 5 quotes; 12 starts; the search's first step 0.1, tolerances 1e-11 and 1e-14, 2,000 evaluations a start |
 | `total_variance`, `vol`, `butterfly` and `butterfly_test` of a surface, at a `k` and an expiry | `svi_surface.hpp` | — | `butterfly_test`'s as for a slice |
-| `calendar_test` | `svi_surface.hpp` | — | the same scan: 2,001 points of `k` from −2.5 to 2.5 |
+| `calendar_test` | `svi_surface.hpp` | — | `butterfly_test`'s scan |
 | `price` from a surface | `svi_surface.hpp` | European | — |
 
 **The contract's exercise style is its type.** `EuropeanVanilla` and `AmericanVanilla` are
@@ -246,7 +246,7 @@ slope, `b (1 − rho)` on the left and `b (1 + rho)` on the right, with 2. `cale
 same walk over the gap in total variance between neighbouring slices, the later less the
 earlier, with each later wing's slope compared with the earlier's; a later wing that is
 flatter makes the later slice lower somewhere far out, whatever range is scanned. Each test
-claims nothing outside its range or narrower than its spacing, 0.0025 in `k` at the defaults.
+claims nothing outside its range or narrower than its spacing.
 
 **The fit** works on two levels, after De Marco and Martini's quasi-explicit method. With `m`
 and `sigma` held, total variance is a straight-line combination of `a`, `b sigma` and
@@ -265,12 +265,14 @@ return a slice whose wing slope is not below its limit, as `butterfly_test` form
 `(1 − t) w₁(k) + t w₂(k)` with `t = (T − T₁) / (T₂ − T₁)`, at the same `k` — the same strike
 over the forward at `T`, not the same strike — and the same line for the slope and the
 curvature. At a slice's own expiry the line is not formed, and the surface returns the
-slice's own numbers: the tests hold every one to 1e-14, and find none that differs. Along the line the total variance at each `k` moves from `w₁(k)` to `w₂(k)` at a
+slice's own numbers: the tests hold every one identical. Along the line the total variance at each `k` moves from `w₁(k)` to `w₂(k)` at a
 constant rate, so if two neighbouring slices do not cross, no expiry between them does, and
 `calendar_test` of the neighbours is a test of the whole surface. A smile between expiries is
 not a raw SVI slice: its butterfly test scans its own `g`, and compares the line between the
 two slices' wing slopes with 2. Where the line would add an infinity to the opposite infinity,
-or weigh an infinity by zero, the surface refuses rather than return a NaN.
+or weigh an infinity by zero, the surface refuses rather than return a NaN; and where two
+total variances so near the smallest double join to zero, it refuses rather than return a
+total variance of zero.
 
 **A price from the surface** is the closed form at the surface's volatility: the forward at
 the option's expiry, `k` from the strike and that forward, the volatility at `k` and the
@@ -449,8 +451,8 @@ machine and the method are in `docs/evidence/T5/timing.txt`.
   that agree in volatility at every quote answer the question equally well however they
   spend the parameters, and at 91 days QuantLib's answer sits on its limit for `rho`, where a
   parameter can move a long way for a small change in volatility. The tolerance, 1e-4 in
-  volatility, is wide beside how far QuantLib's own fit moves from other starting points:
-  `golden/SVI-SCHEMA.md` records up to 1.8e-8 on Linux and 2.5e-8 to 3.7e-8 on Windows.
+  volatility, is wide beside how far QuantLib's own fit moves from other starting points,
+  which `golden/SVI-SCHEMA.md` records.
 - **The fit minimises the squared error in volatility, every quote counted equally, through a
   first-order weight.** Dividing each quote's error in total variance by `2 vol T` makes it
   its error in volatility to first order while the inner problem stays linear in its three

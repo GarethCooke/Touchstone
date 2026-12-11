@@ -82,8 +82,16 @@ struct Place {
         return earlier;
     }
     const TotalVariance later = total_variance(*place.later, k);
+    const double value = joined(earlier.value, later.value, place.weight, "total variances");
+    // Two total variances above zero join to a number above zero, except where
+    // both are so near the smallest double that their weighted sum underflows.
+    if (!(value > 0.0)) {
+        throw std::invalid_argument(
+            "svi surface: the two slices' total variances join to zero here: both are too "
+            "near the smallest double for their line to be held above zero");
+    }
     return TotalVariance{
-        joined(earlier.value, later.value, place.weight, "total variances"),
+        value,
         joined(earlier.slope, later.slope, place.weight, "slopes"),
         joined(earlier.curvature, later.curvature, place.weight, "curvatures"),
     };
@@ -213,6 +221,7 @@ CalendarTestReport calendar_test(const SviSurface& surface, const ScanSettings& 
 
 double price(const EuropeanVanilla& option, const QuotedMarket& market, const SviSurface& surface)
 {
+    require_valid(surface);
     const double f = forward(market, option.expiry_years);
     const double k = log_strike_over_forward(option.strike, f);
     return price(option, market.at(vol(surface, k, option.expiry_years)));

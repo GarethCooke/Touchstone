@@ -32,8 +32,8 @@ stream's normals; and the closed form at many points in one call.
 And one underlying's volatility surface, as raw SVI slices:
 
 - a slice's total variance with its slope and curvature, its volatility and the density it
-  implies, its volatilities within 2.2e-16 of QuantLib's `SviSmileSection` on every row of
-  the reference file (tolerance 1e-12);
+  implies, its volatilities within 1e-12 of QuantLib's `SviSmileSection` on every row of the
+  reference file;
 - the fit of one expiry's quotes to a slice, within 0.001 in volatility of every quote of a
   market generated from a Heston model, and within 1e-4 of QuantLib's own SVI fit of it;
 - the butterfly test of a smile and the calendar test between neighbouring slices, each a

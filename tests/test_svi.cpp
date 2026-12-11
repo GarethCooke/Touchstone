@@ -2430,6 +2430,22 @@ SviSurface half_and_one(const SviSlice& earlier, const SviSlice& later)
 
 const SviSlice crosses_earlier{0.02, 0.1, -0.3, 0.0, 0.1, 0.0};
 const SviSlice crosses_later{0.025, 0.1, -0.3, 0.0, 0.02, 0.0};
+const SviSlice flatter_earlier{0.01, 0.05, 0.0, 0.1, 0.1, 0.0};
+const SviSlice flatter_later{0.2, 0.04, 0.0, 0.1, 0.1, 0.0};
+
+// Slices at the edges of a double, each at an expiry of 1.
+
+/// At `k = 0`, a value of +inf and a slope of +inf: its vertex is far to the left.
+const SviSlice slope_up_at_zero{0.0, largest, 0.9, -1e300, 1e-10, 1.0};
+/// At `k = 0`, a value of +inf and a slope of −inf: its vertex is far to the right.
+const SviSlice slope_down_at_zero{0.0, largest, -0.9, 1e300, 1e-10, 1.0};
+/// The highest level a double holds.
+const SviSlice highest_level{largest, 1.0, 0.0, 0.0, 1.0, 1.0};
+/// Finite at its vertex, and +inf at the ends of the default range, where `b k`
+/// is beyond the largest double.
+const SviSlice overflowing_at_ends{0.5 * largest, 1e308, 0.0, 0.0, 1e-300, 1.0};
+/// One volatility, at the smallest total variance a double holds.
+const SviSlice smallest_level{smallest, 0.0, 0.0, 0.0, 0.1, 1.0};
 
 /// The surfaces the calendar test is held on: the two that pass, and five pairs
 /// built to pass or to fail one way each. Eleven neighbouring pairs in all.
@@ -2440,7 +2456,7 @@ const std::vector<Surface>& calendar_surfaces()
         {"fitted", fitted_surface()},
         {"crosses near the money", half_and_one(crosses_earlier, crosses_later)},
         {"a later wing flatter, nothing on the range",
-         half_and_one({0.01, 0.05, 0.0, 0.1, 0.1, 0.0}, {0.2, 0.04, 0.0, 0.1, 0.1, 0.0})},
+         half_and_one(flatter_earlier, flatter_later)},
         {"later lower everywhere",
          half_and_one(reference("skew-365d").slice, reference("skew-182d").slice)},
         {"crosses and runs to the right end",
@@ -2633,12 +2649,6 @@ double scaled_out_of_the_money_price(const SviSlice& slice, double k)
            / touchstone::ClosedFormQuote(option, market).discounted_spot();
 }
 
-/// A quote's type, as the market file writes it.
-OptionType option_type(const nlohmann::json& quote)
-{
-    return quote.at("type").get<std::string>() == "call" ? OptionType::Call : OptionType::Put;
-}
-
 template <class Contract>
 concept priced_from_a_surface =
     requires(const Contract& c, const QuotedMarket& q, const SviSurface& s) {
@@ -2673,6 +2683,9 @@ TEST_SUITE("svi-surface")
             }
         }
         CHECK(slices == 23);
+        // The header's claim is identity: the slice's own numbers, with no line
+        // formed through them.
+        CHECK(worst.value() == 0.0);
         MESSAGE("every number at a slice's expiry against the slice's own, at " << slices
                 << " slices of " << surfaces.size() << " surfaces: worst " << worst.value()
                 << " against " << tolerance);
@@ -2856,13 +2869,10 @@ TEST_SUITE("svi-surface")
         std::size_t repriced = 0;
         for (const auto& quote : market_file().quotes) {
             const int days = quote.at("expiry_days").get<int>();
-            std::size_t i = 0;
-            while (market_expiries()[i].days != days) {
-                ++i;
-            }
+            const auto i = static_cast<std::size_t>(&market_expiry(days) - market_expiries().data());
             const touchstone::EuropeanVanilla option{quote.at("strike").get<double>(),
                                                      quote.at("expiry_years").get<double>(),
-                                                     option_type(quote)};
+                                                     touchstone::testing::read_option_type(quote, "market file")};
             const double ours = touchstone::price(option, market, surface);
             const double difference = std::abs(ours - quote.at("price").get<double>());
             CAPTURE(days);
@@ -2906,6 +2916,29 @@ TEST_SUITE("svi-surface")
         }
         CHECK(compared == 162);
 
+        // Between expiries, each price is the closed form's at the surface's
+        // volatility at that expiry, at the strike over the forward at that expiry.
+        std::size_t between_expiries = 0;
+        for (std::size_t i = 0; i + 1 < surface.slices.size(); ++i) {
+            for (const double fraction : quarters) {
+                const double t = between(surface, i, fraction);
+                const double f = touchstone::forward(market, t);
+                for (const double strike : {60.0, 90.0, 100.0, 110.0, 150.0}) {
+                    for (const OptionType type : {OptionType::Call, OptionType::Put}) {
+                        const touchstone::EuropeanVanilla option{strike, t, type};
+                        const double v = touchstone::vol(
+                            surface, touchstone::log_strike_over_forward(strike, f), t);
+                        CAPTURE(t);
+                        CAPTURE(strike);
+                        CHECK(touchstone::price(option, market, surface)
+                              == touchstone::price(option, market.at(v)));
+                        ++between_expiries;
+                    }
+                }
+            }
+        }
+        CHECK(between_expiries == 90);
+
         // Between expiries, a call less a put at one strike is the forward less the
         // strike, discounted, whatever the volatility: both read the same one.
         constexpr double tolerance = 1e-12;
@@ -2928,6 +2961,83 @@ TEST_SUITE("svi-surface")
                             "slice's volatility; put-call parity between expiries: worst "
                          << worst << " against " << tolerance);
     }
+    TEST_CASE("between expiries, the butterfly test's wings are the line between the slices'")
+    {
+        // On the reference surface, at settings of the caller's own: the wings
+        // reported are (1 − t) s₁ + t s₂ for each side, and the range scanned is
+        // the one asked for.
+        const SviSurface surface = reference_surface();
+        const ScanSettings own{-1.0, 1.5, 101};
+        for (std::size_t i = 0; i + 1 < surface.slices.size(); ++i) {
+            const SviSlice& earlier = surface.slices[i];
+            const SviSlice& later = surface.slices[i + 1];
+            for (const double fraction : quarters) {
+                const double expiry = between(surface, i, fraction);
+                const double t = (expiry - earlier.expiry_years)
+                                 / (later.expiry_years - earlier.expiry_years);
+                CAPTURE(expiry);
+                const ButterflyTestReport got = touchstone::butterfly_test(surface, expiry, own);
+                CHECK(scaled_error(got.left_wing_slope,
+                                   (1.0 - t) * earlier.b * (1.0 - earlier.rho)
+                                       + t * later.b * (1.0 - later.rho))
+                      <= 1e-15);
+                CHECK(scaled_error(got.right_wing_slope,
+                                   (1.0 - t) * earlier.b * (1.0 + earlier.rho)
+                                       + t * later.b * (1.0 + later.rho))
+                      <= 1e-15);
+                CHECK(got.scanned.lower == own.lower);
+                CHECK(got.scanned.upper == own.upper);
+                CHECK(got.scanned.points == own.points);
+            }
+        }
+
+        // Towards wing-slope-3, whose right wing is 3, the joined right wing
+        // reaches the bound of 2 part of the way, and is too steep from there on.
+        const SviSlice& gentle = reference("skew-182d").slice;
+        const SviSlice& steep = reference("wing-slope-3").slice;
+        const SviSurface towards{{moved_to(gentle, 0.5), moved_to(steep, 1.0)}};
+        const double from = gentle.b * (1.0 + gentle.rho);
+        const double to = steep.b * (1.0 + steep.rho);
+        const double reaches = (touchstone::wing_slope_bound - from) / (to - from);
+        REQUIRE(0.1 < reaches);
+        REQUIRE(reaches < 0.9);
+        for (const double fraction : {reaches - 0.01, reaches + 0.01}) {
+            CAPTURE(fraction);
+            const ButterflyTestReport got = touchstone::butterfly_test(towards, 0.5 + 0.5 * fraction);
+            CHECK_FALSE(got.left_wing_too_steep);
+            CHECK(got.right_wing_too_steep == (fraction > reaches));
+            CHECK((to_string(got.verdict) == to_string(ButterflyVerdict::WingTooSteep))
+                  == (fraction > reaches));
+        }
+    }
+
+    TEST_CASE("between neighbours that do not cross, total variance does not fall with expiry")
+    {
+        // The reference surface's neighbours do not cross on the default range;
+        // at each k there, from each slice to the next through the quarters, the
+        // total variance rises or stays.
+        const SviSurface surface = reference_surface();
+        REQUIRE(to_string(touchstone::calendar_test(surface).verdict)
+                == to_string(CalendarVerdict::NoneFound));
+        const ScanSettings range{};
+        std::size_t compared = 0;
+        for (std::size_t j = 0; j < range.points; j += 20) {
+            const double k = touchstone::detail::scan_point(range, j);
+            for (std::size_t i = 0; i + 1 < surface.slices.size(); ++i) {
+                double previous = w_of(surface.slices[i], k);
+                for (const double fraction : {0.25, 0.5, 0.75, 1.0}) {
+                    const double now =
+                        touchstone::total_variance(surface, k, between(surface, i, fraction)).value;
+                    CAPTURE(k);
+                    CAPTURE(fraction);
+                    CHECK(now >= previous);
+                    previous = now;
+                    ++compared;
+                }
+            }
+        }
+        CHECK(compared == 101 * 3 * 4);
+    }
 }
 
 TEST_SUITE("svi-calendar")
@@ -2944,9 +3054,9 @@ TEST_SUITE("svi-calendar")
             REQUIRE(s.label == expected.label);
             CAPTURE(s.label);
             const CalendarTestReport got = touchstone::calendar_test(s.surface);
-            CHECK(got.scanned.lower == -2.5);
-            CHECK(got.scanned.upper == 2.5);
-            CHECK(got.scanned.points == 2001);
+            CHECK(got.scanned.lower == ScanSettings{}.lower);
+            CHECK(got.scanned.upper == ScanSettings{}.upper);
+            CHECK(got.scanned.points == ScanSettings{}.points);
             worst.observe(check_calendar(s.surface, got, expected),
                           Where{s.label, static_cast<double>(got.pairs.size()), "pairs"});
             gaps << "\n    " << s.label << ": " << to_string(got.verdict) << "; least gap";
@@ -3088,6 +3198,52 @@ TEST_SUITE("svi-calendar")
         CHECK(pairs == 11);
         CHECK(compared + left_out == pairs * scan.points);
     }
+    TEST_CASE("over three slices, the verdict is gathered from every pair")
+    {
+        // A flatter wing in the first pair only, a crossing in the first pair
+        // only, and a flatter wing in the second pair only: each pair's own
+        // findings, and the verdict over both. A clean later slice keeps the
+        // earlier's wings and sits above it.
+        const SviSlice above_flatter_later{0.4, 0.04, 0.0, 0.1, 0.1, 1.5};
+        const SviSlice above_crosses_later{0.075, 0.1, -0.3, 0.0, 0.02, 1.5};
+        const SviSlice below_flatter_earlier{0.005, 0.05, 0.0, 0.1, 0.1, 0.25};
+        struct Case {
+            const char* label;
+            SviSurface surface;
+            bool first_flatter;
+            bool first_crosses;
+            bool second_flatter;
+            CalendarVerdict verdict;
+        };
+        const Case cases[] = {
+            {"flatter, then clean",
+             {{moved_to(flatter_earlier, 0.5), moved_to(flatter_later, 1.0), above_flatter_later}},
+             true, false, false, CalendarVerdict::LaterWingFlatter},
+            {"crossing, then clean",
+             {{moved_to(crosses_earlier, 0.5), moved_to(crosses_later, 1.0), above_crosses_later}},
+             false, true, false, CalendarVerdict::SlicesCross},
+            {"clean, then flatter",
+             {{below_flatter_earlier, moved_to(flatter_earlier, 0.5), moved_to(flatter_later, 1.0)}},
+             false, false, true, CalendarVerdict::LaterWingFlatter},
+        };
+        for (const Case& c : cases) {
+            CAPTURE(c.label);
+            const CalendarTestReport got = touchstone::calendar_test(c.surface);
+            REQUIRE(got.pairs.size() == 2);
+            CHECK(got.pairs[0].later_left_wing_flatter == c.first_flatter);
+            CHECK(got.pairs[0].later_right_wing_flatter == c.first_flatter);
+            CHECK(got.pairs[0].negative_stretches.empty() == !c.first_crosses);
+            CHECK(got.pairs[1].later_left_wing_flatter == c.second_flatter);
+            CHECK(got.pairs[1].later_right_wing_flatter == c.second_flatter);
+            CHECK(got.pairs[1].negative_stretches.empty());
+            CHECK(to_string(got.verdict) == to_string(c.verdict));
+        }
+
+        // A surface of one slice has no pair, and nothing is found.
+        const CalendarTestReport one = touchstone::calendar_test(SviSurface{{ordinary}});
+        CHECK(one.pairs.empty());
+        CHECK(to_string(one.verdict) == to_string(CalendarVerdict::NoneFound));
+    }
 }
 
 TEST_SUITE("svi-surface-limits")
@@ -3133,6 +3289,12 @@ TEST_SUITE("svi-surface-limits")
         // A slice refused, named by its place, with its own reason.
         refused(SviSurface{{early, refused_slice}}, "slice 1 is refused: svi: b must be at least zero");
         refused(SviSurface{{refused_slice}}, "slice 0 is refused");
+
+        // The surface is refused before the option is looked at: a strike of zero,
+        // which the coordinate refuses, is not the reason given.
+        CHECK_THROWS_WITH_AS(touchstone::price({0.0, 0.5, OptionType::Call}, market_file().market,
+                                               SviSurface{}),
+                             doctest::Contains("at least one slice"), std::invalid_argument);
     }
 
     TEST_CASE("every refusal of an expiry, at its boundary")
@@ -3202,13 +3364,10 @@ TEST_SUITE("svi-surface-limits")
         }
     }
 
-    TEST_CASE("where the join meets an infinity, and where its weight rounds to zero")
+    TEST_CASE("where the join meets an infinity or underflows, and where its weight rounds to zero")
     {
-        // Each slice's slope at k = 0 is an infinity: +inf for the first, whose
-        // vertex is far to the left, and -inf for the second, far to the right.
-        // Each slice's value there is +inf.
-        const SviSlice up{0.0, largest, 0.9, -1e300, 1e-10, 1.0};
-        const SviSlice down{0.0, largest, -0.9, 1e300, 1e-10, 2.0};
+        const SviSlice& up = slope_up_at_zero;
+        const SviSlice down = moved_to(slope_down_at_zero, 2.0);
         REQUIRE(touchstone::total_variance(up, 0.0).slope == infinity);
         REQUIRE(touchstone::total_variance(down, 0.0).slope == -infinity);
         REQUIRE(touchstone::total_variance(up, 0.0).value == infinity);
@@ -3230,12 +3389,38 @@ TEST_SUITE("svi-surface-limits")
         CHECK(joined.value == infinity);
         CHECK(joined.slope == infinity);
         CHECK(std::isinf(touchstone::vol(same, 0.0, 1.5)));
+        // An infinity beside a finite number, at any weight between, is that
+        // infinity.
+        const SviSurface beside_up{{up, moved_to(ordinary, 2.0)}};
+        const SviSurface beside_down{{moved_to(ordinary, 1.0), down}};
+        for (const double t : {1.25, 1.5, 1.75}) {
+            CAPTURE(t);
+            const TotalVariance rising = touchstone::total_variance(beside_up, 0.0, t);
+            CHECK(rising.value == infinity);
+            CHECK(rising.slope == infinity);
+            const TotalVariance falling = touchstone::total_variance(beside_down, 0.0, t);
+            CHECK(falling.value == infinity);
+            CHECK(falling.slope == -infinity);
+        }
+
+        // Two total variances of the smallest double join half way to a number
+        // that rounds to zero, and a total variance is above zero: refused. A
+        // quarter of the way, the line rounds to the smallest double.
+        const SviSurface least{{smallest_level, moved_to(smallest_level, 2.0)}};
+        REQUIRE(touchstone::total_variance(least, 0.0, 1.0).value == smallest);
+        CHECK(touchstone::total_variance(least, 0.0, 1.25).value == smallest);
+        CHECK_THROWS_WITH_AS(touchstone::total_variance(least, 0.0, 1.5),
+                             doctest::Contains("join to zero here"), std::invalid_argument);
+        CHECK_THROWS_WITH_AS(touchstone::vol(least, 0.0, 1.5), doctest::Contains("join to zero here"),
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(touchstone::butterfly(least, 0.0, 1.5),
+                             doctest::Contains("join to zero here"), std::invalid_argument);
 
         // From an expiry of 1 to the largest double, the expiry one ulp above 1 has
         // a weight that rounds to zero. The line is then the earlier slice's own
         // numbers where the later's are finite, and refused where the later's
         // value is +inf, since zero times an infinity has no value.
-        const SviSlice level{largest, 1.0, 0.0, 0.0, 1.0, largest};
+        const SviSlice level = moved_to(highest_level, largest);
         const SviSurface far{{moved_to(ordinary, 1.0), level}};
         const double t = std::nextafter(1.0, 2.0);
         REQUIRE(touchstone::detail::svi_join_weight(t, 1.0, largest) == 0.0);
@@ -3261,7 +3446,7 @@ TEST_SUITE("svi-surface-limits")
     {
         // The later slice's total variance overflows a double at the range's ends,
         // where b k is beyond the largest double, and not at its vertex.
-        const SviSlice overflowing{0.5 * largest, 1e308, 0.0, 0.0, 1e-300, 1.0};
+        const SviSlice& overflowing = overflowing_at_ends;
         REQUIRE(std::isfinite(touchstone::total_variance(overflowing, 0.0).value));
         REQUIRE(std::isinf(touchstone::total_variance(overflowing, 2.5).value));
         const SviSurface surface{{moved_to(ordinary, 0.5), overflowing}};
@@ -3355,10 +3540,11 @@ TEST_SUITE("svi-surface-limits")
             rounds_to_zero,
             {0.04, 0.0, 0.0, 0.0, 0.1, 1.0},                  // flat
             {0.04, 0.1, -0.5, 0.0, smallest, 1.0},            // the narrowest vertex
-            {largest, 1.0, 0.0, 0.0, 1.0, 1.0},               // the highest level
-            {0.0, largest, 0.9, -1e300, 1e-10, 1.0},          // a slope of +inf at k = 0
-            {0.0, largest, -0.9, 1e300, 1e-10, 1.0},          // a slope of -inf at k = 0
-            {0.5 * largest, 1e308, 0.0, 0.0, 1e-300, 1.0},    // a value of +inf at k = 2.5
+            highest_level,
+            slope_up_at_zero,
+            slope_down_at_zero,
+            overflowing_at_ends,
+            smallest_level,
             {1e-300, 1e-300, 0.5, 1.0, 1e300, 1.0},           // the widest vertex
         };
         const std::vector<double> expiries{smallest, 1e-300, 0.25, 1.0, 1e300, largest};
@@ -3426,9 +3612,10 @@ TEST_SUITE("svi-surface-limits")
                                 }
                                 ++points;
                                 if (std::isnan(at.value) || std::isnan(at.slope)
-                                    || std::isnan(at.curvature) || at.value < 0.0
+                                    || std::isnan(at.curvature) || at.value <= 0.0
                                     || at.curvature < 0.0) {
-                                    fail("a NaN or a number below zero from total_variance at "
+                                    fail("a NaN, a total variance at or below zero, or a curvature "
+                                         "below zero from total_variance at "
                                          + which.str());
                                 }
                                 if (!(touchstone::vol(surface, k, t) >= 0.0)) {

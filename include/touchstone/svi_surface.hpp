@@ -67,7 +67,8 @@ struct SviSurface {
 void require_valid(const SviSurface& surface);
 
 /// `w`, `w′` and `w″` against `k` at `expiry_years`: the slice's own at a slice's
-/// expiry, and the join above between two.
+/// expiry, and the join above between two. The total variance is above zero, as a
+/// slice's is.
 ///
 /// A slice's numbers may be `+inf` (its slope `±inf`) where they are too large
 /// for a double, and the join keeps an infinity where it has a sign: two `+inf`,
@@ -81,7 +82,8 @@ void require_valid(const SviSurface& surface);
 /// Throws `std::invalid_argument` if `require_valid` refuses the surface; for an
 /// `expiry_years` that is not finite, or is below the first slice's or above the
 /// last's, naming both ends of the range; where a slice's own `total_variance`
-/// refuses `k`; and where the line would be a NaN.
+/// refuses `k`; where the line would be a NaN; and where two total variances so
+/// near the smallest double that their line underflows join to zero.
 [[nodiscard]] TotalVariance total_variance(const SviSurface& surface, double k,
                                            double expiry_years);
 
@@ -172,8 +174,7 @@ struct CalendarTestReport {
 /// slices do not cross does not cross at any expiry between them.
 ///
 /// **It claims nothing outside the range it names, and a stretch narrower than
-/// the spacing between two scanned points can be missed** — 0.0025 in `k` at the
-/// defaults, 2,001 points from −2.5 to 2.5.
+/// the spacing between two scanned points can be missed**, as `butterfly_test`'s.
 ///
 /// Throws `std::invalid_argument` if `require_valid` refuses the surface or the
 /// settings, or where a gap cannot be compared: a gap is formed only from two
@@ -193,9 +194,10 @@ struct CalendarTestReport {
 /// No Greek is read from a surface.
 ///
 /// Returns a number or refuses, and every refusal is a piece's own, with its own
-/// reason: the forward's for the market and the expiry; `log_strike_over_forward`'s
-/// for a strike of zero or less, or a forward of zero; the surface's for an expiry
-/// outside it; and the closed form's for a volatility too large for it.
+/// reason: `require_valid`'s for the surface, first; the forward's for the market
+/// and the expiry; `log_strike_over_forward`'s for a strike of zero or less, or a
+/// forward of zero; the surface's for an expiry outside it; and the closed form's
+/// for a volatility too large for it.
 [[nodiscard]] double price(const EuropeanVanilla& option,
                            const QuotedMarket& market,
                            const SviSurface& surface);
