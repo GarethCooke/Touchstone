@@ -1,9 +1,12 @@
 # Touchstone — Architecture
 
-**Status:** describes Touchstone 1.1.0, and is written as the source the portfolio's
-architecture page will be rendered from. Every claim below is listed, numbered, against the
-test or file that holds it, in [`docs/evidence/T5/claims.md`](docs/evidence/T5/claims.md), and
-those 1.1.0 added or changed in [`docs/evidence/T6/claims.md`](docs/evidence/T6/claims.md).
+**Status:** describes the library as it stands on this branch: Touchstone 1.1.0 as released,
+and the volatility surface, which is in the repository and in no release until the next. It
+is written as the source the portfolio's architecture page will be rendered from. Every claim
+below is listed, numbered, against the test or file that holds it, in
+[`docs/evidence/T5/claims.md`](docs/evidence/T5/claims.md); those 1.1.0 added or changed in
+[`docs/evidence/T6/claims.md`](docs/evidence/T6/claims.md); and those the volatility surface
+added or changed in [`docs/evidence/T8/claims.md`](docs/evidence/T8/claims.md).
 The rules the programme runs by are in [`CONSTITUTION.md`](CONSTITUTION.md); this file
 describes the library those rules produced.
 
@@ -23,6 +26,13 @@ volatility by two solvers, Greeks by bumping any pricer, and sample paths of Bro
 geometric Brownian motion drawn from a frozen random-number generator: one path from a seed,
 or a whole sample stepped from the normals a caller supplies.
 
+Beside them sits one underlying's volatility surface, as raw SVI slices: a slice's total
+variance with its slope and curvature, its volatility and the density it implies; the fit of
+one expiry's quotes to a slice; the butterfly test of a smile and the calendar test between
+neighbouring slices, each a scan; slices joined across expiries in total variance; and a
+European vanilla priced from the surface, by the closed form at the volatility the surface
+gives at the option's strike and expiry.
+
 It is one half of a pair. The other half is touchstone.garethcooke.com, a tutorial whose demos
 run on this library compiled to WebAssembly.
 
@@ -31,24 +41,42 @@ row of the committed reference file, and the grid on every row of its 7,200-row 
 at 512 space intervals by 256 time steps, coarser than its defaults; that the Monte Carlo
 agrees with the closed form in units of its own standard error on the rows where enough
 paths finish in the money to score it; that the three agree side by side on 136 of the rows;
-all within tolerances the tests state and assert. That an input the closed form, the Monte
-Carlo or the path functions accept never produces a NaN. That a seed draws the same numbers
-here as the tutorial's TypeScript generator recorded in the committed fixture. And the
-timings in §7, for one machine on one date.
+all within tolerances the tests state and assert. For the surface: that a slice's
+volatilities agree with QuantLib's `SviSmileSection` on every row of its reference file,
+within 1e-12; that the fit, given quotes that are exactly a slice, returns its five numbers
+within 1e-9, and on the generated market comes within 0.001 of every quote and within 1e-4 of
+QuantLib's own SVI fit at every quote; that each of the two tests agrees in sign with prices
+from the closed form at every point compared — `g` with a butterfly of calls, the gap in
+total variance with a calendar spread; and that a vanilla priced from the fitted surface
+reprices each of the generated market's 81 quotes within 0.02. That an input the closed form,
+the Monte Carlo, the path functions, a slice, the fit or a surface accept never produces a
+NaN. That a seed draws the same numbers here as the tutorial's TypeScript generator recorded
+in the committed fixture. And the timings in §7, for one machine on one date.
 
 **What is not.** The claim is never that Touchstone is fast, or faster than anything: §7 is
 a measurement on one machine, not a comparison. Nothing is claimed for MSVC, which CI does
 not build; for a browser, which this repository's CI does not run; or for anything outside
-the scope above — no term structure, no stochastic volatility, no second underlying.
-QuantLib is the oracle and never a dependency: Touchstone does not link it.
+the scope above — no term structure of rates or dividends, no stochastic volatility, no second
+underlying. QuantLib is the oracle and never a dependency: Touchstone does not link it.
+
+For the surface, the fit is the best answer from twelve fixed starts, not a proven global
+best. Its numbers are the same every time on one build, and differ in late digits from one
+build to another: no claim is made that two compilers or platforms give the same bits. Each
+test is a scan with a bounded claim: it looks at evenly spaced points of a stated range, and
+claims nothing outside the range or narrower than its spacing. The surface answers nothing
+outside its first and last expiry, and claims nothing about butterflies between expiries
+beyond what the scan at that expiry finds. The market it is fitted to is generated, from a
+Heston model by QuantLib; it is not market data.
 
 ## 2. System overview
 
 ```
  QuantLib-Python ──► golden/bs_vanilla.json ─────────┐  regenerated and re-derived
  (the oracle, run     golden/american_vanilla.json   │  independently in CI
-  by golden/*.py)                                    ▼
-                    include/ + src/ ───────────► tests/  doctest; 18 ctest entries
+  by golden/*.py)     golden/heston_quotes_*.json    │
+                      golden/svi_slice.json          │
+                      golden/svi_fit.json            ▼
+                    include/ + src/ ───────────► tests/  doctest; 25 ctest entries
                     the library: C++20,              ▲
                     standard library only            │  golden/rng-known-answers.json
                           │                          │  golden/paths-known-answers.json
@@ -61,7 +89,7 @@ QuantLib is the oracle and never a dependency: Touchstone does not link it.
                                a GitHub release on a v* tag ──► the tutorial's demos
 ```
 
-The library is a static library of seven translation units and seventeen headers. Its
+The library is a static library of ten translation units and twenty-two headers. Its
 consumers in this repository are the tests, the WebAssembly binding, a check that compiles
 each header on its own, and the timing harness in `bench/`, which is built with the tests and
 never run by them.
@@ -71,11 +99,11 @@ never run by them.
 | Path | Owns |
 | --- | --- |
 | `include/touchstone/` | The public headers: the whole API. `detail/` beneath it is internal. |
-| `src/` | The implementation: closed form, Monte Carlo, paths, grid, implied vol, bump Greeks, tridiagonal solvers. |
+| `src/` | The implementation: closed form, Monte Carlo, paths, grid, implied vol, bump Greeks, tridiagonal solvers; the SVI slice, its fit and the surface. |
 | `tests/` | doctest suites, one ctest entry per suite and one that runs them all. |
 | `wasm/` | The embind binding, its error shim, its build script, its Node smoke test and its timing script. |
 | `bench/` | The timing harness behind §7. |
-| `golden/` | QuantLib-generated reference values, their generators and independent verifiers, and three known-answer fixtures: the generator's, the paths' and the normal distribution's. |
+| `golden/` | QuantLib-generated reference values — the vanilla grid, American prices, the generated Heston market, SVI slice volatilities and QuantLib's SVI fit of that market — their generators and independent verifiers, and three known-answer fixtures: the generator's, the paths' and the normal distribution's. |
 | `experiments/` | numpy scripts behind the tutorial's Part 2 pages, each with its committed JSON result. |
 | `third_party/` | doctest and nlohmann/json, single headers, linked by the test executable only. |
 | `docs/` | The curriculum, the technology decisions, the RNG specification, rulings, and one evidence pack per milestone. |
@@ -98,6 +126,13 @@ inheritance and no virtual function anywhere in the library.
 | `bump_greeks` | `bump_greeks.hpp` | European | over the closed form, or any `VanillaPricer`; relative spot bumps 1e-6 (delta) and 3e-5 (gamma); 1e-6 in vol, rate and yield; 1e-5 years in expiry |
 | `brownian_path`, `gbm_path` | `paths.hpp` | — | seed 1; horizon 1 |
 | `gbm_paths`: a sample, from the caller's normals | `paths.hpp` | — | horizon 1; one step a path |
+| `total_variance`, `vol` and `butterfly` of a slice; `forward`, `log_strike_over_forward` | `svi.hpp` | — | — |
+| `butterfly_test` of a slice | `svi.hpp` | — | 2,001 points of `k` from −2.5 to 2.5; a wing too steep at a slope of 2 |
+| `nelder_mead` | `minimise.hpp` | — | first step 0.1; tolerances 1e-10 in every variable and 1e-14 in the value; 2,000 evaluations |
+| `fit_svi_slice` | `svi_fit.hpp` | — | `rho` within ±0.999; each wing's slope below 2; `sigma` at least 0.005; `a` from 0 to the largest quoted total variance; at least 5 quotes; 12 starts; the search's first step 0.1, tolerances 1e-11 and 1e-14, 2,000 evaluations a start |
+| `total_variance`, `vol`, `butterfly` and `butterfly_test` of a surface, at a `k` and an expiry | `svi_surface.hpp` | — | `butterfly_test`'s as for a slice |
+| `calendar_test` | `svi_surface.hpp` | — | the same scan: 2,001 points of `k` from −2.5 to 2.5 |
+| `price` from a surface | `svi_surface.hpp` | European | — |
 
 **The contract's exercise style is its type.** `EuropeanVanilla` and `AmericanVanilla` are
 both `Vanilla<E>`, so their fields are written once. The grid accepts either; every other
@@ -111,8 +146,21 @@ market without its volatility, for the functions whose job is to find it.
 
 **Every entry point validates before it computes,** and refuses an input outside its domain
 with `std::invalid_argument` naming the reason. Each family has a `require_valid` a caller
-can call to ask without pricing. Two refusals sit outside them: `monte_carlo`'s check that
-`σ²T` is representable, and `crank_nicolson_surface`'s refusal of a stride of zero.
+can call to ask without pricing. Two refusals of the pricers sit outside them: `monte_carlo`'s
+check that `σ²T` is representable, and `crank_nicolson_surface`'s refusal of a stride of zero.
+For the surface, `require_valid` takes a slice, a surface or a settings type, and an argument
+passed beside one — a `k`, an expiry, the fit's quotes — is checked by the function it is
+passed to, before that function computes anything.
+
+**The coordinate of a smile is `k = ln(K/F)`,** the log of the strike over the forward at the
+smile's own expiry: positive for a strike above the forward. `log_strike_over_forward` forms it. The
+closed form's `forward_log_moneyness` is `ln(F/K)`, the same quantity with the opposite sign.
+
+**A slice or a surface with an arbitrage is a valid value.** `require_valid` refuses what the
+formulas cannot evaluate — a parameter outside its range, a least total variance at or below
+zero, expiries that do not ascend — and nothing about arbitrage. A wing too steep, a stretch of
+negative density and two slices that cross are what `butterfly_test` and `calendar_test`
+report, and the tests hold that each is accepted and reported.
 
 **Every Greek is a raw partial derivative:** vega per 1.00 of volatility, theta per year,
 rho per 1.00 of rate. Scaling for display is the caller's.
@@ -182,9 +230,58 @@ stepped too. A normal that is not finite is refused, because at a volatility of 
 infinite one would make a step's exponent `0 × ∞`. The Monte Carlo draws from the same
 generator through the same step.
 
+**The slice** is raw SVI, Gatheral and Jacquier's equation 3.1, in total implied variance
+`w = vol² T` against `k`. Its total variance is evaluated in an exact rearrangement,
+`(a + b s) + b (rho h + x)² / (h + rho x + s)` with `h = sqrt(x² + sigma²)` and
+`s = sigma sqrt(1 − rho²)`, whose two terms are each at least zero, so it cannot fall below
+the least total variance that `require_valid` holds above zero; equation 3.1 as written rounds
+to zero on an accepted slice, and the tests keep that slice. `w`, its slope and its curvature
+come from one evaluation, and nothing is clamped. `butterfly` gives Gatheral and Jacquier's
+`g`, whose sign is the density's, and the density of `ln(S_T / F)` at `k`; `g` is formed only
+from finite numbers and returned only if finite.
+
+**The scan.** `butterfly_test` evaluates `g` at evenly spaced `k`, reports the least value and
+where it was first found, ends each stretch below zero with `brent`, and compares each wing's
+slope, `b (1 − rho)` on the left and `b (1 + rho)` on the right, with 2. `calendar_test` is the
+same walk over the gap in total variance between neighbouring slices, the later less the
+earlier, with each later wing's slope compared with the earlier's; a later wing that is
+flatter makes the later slice lower somewhere far out, whatever range is scanned. Each test
+claims nothing outside its range or narrower than its spacing, 0.0025 in `k` at the defaults.
+
+**The fit** works on two levels, after De Marco and Martini's quasi-explicit method. With `m`
+and `sigma` held, total variance is a straight-line combination of `a`, `b sigma` and
+`rho b sigma`, and every limit on the slice is a straight line in them, so the best three are
+a least-squares problem in three unknowns, solved exactly: its stationary point if that is
+inside the limits, and otherwise the least value over every face, edge and corner of them.
+`m` and `ln sigma` are searched by `nelder_mead` from twelve fixed starts, and the best answer,
+the first of equals, is the fit. What is minimised is the squared error in volatility, every
+quote counted equally: each quote's error in total variance is divided by `2 vol T`, which is
+its error in volatility to first order and keeps the inner problem linear. The errors the
+fit reports are the true differences in volatility. The quotes are taken in ascending `k`
+first, so the same quotes in any order give the same slice, bit for bit. The fit refuses to
+return a slice whose wing slope is not below its limit, as `butterfly_test` forms the slope.
+
+**The join.** Between neighbouring slices at `T₁ < T₂`, the surface at `T` is
+`(1 − t) w₁(k) + t w₂(k)` with `t = (T − T₁) / (T₂ − T₁)`, at the same `k` — the same strike
+over the forward at `T`, not the same strike — and the same line for the slope and the
+curvature. At a slice's own expiry the line is not formed, and the surface returns the
+slice's own numbers: the tests hold every one to 1e-14, and find none that differs. Along the line the total variance at each `k` moves from `w₁(k)` to `w₂(k)` at a
+constant rate, so if two neighbouring slices do not cross, no expiry between them does, and
+`calendar_test` of the neighbours is a test of the whole surface. A smile between expiries is
+not a raw SVI slice: its butterfly test scans its own `g`, and compares the line between the
+two slices' wing slopes with 2. Where the line would add an infinity to the opposite infinity,
+or weigh an infinity by zero, the surface refuses rather than return a NaN.
+
+**A price from the surface** is the closed form at the surface's volatility: the forward at
+the option's expiry, `k` from the strike and that forward, the volatility at `k` and the
+expiry, and `price` at the market with that volatility. The rate and the dividend yield are
+the market's constants.
+
 **One association per product.** The products the domain checks guard — `σ√T`, `½σ²T`,
 `(r − q)T`, the discount factors and the rest — are each written once, in
-`detail/scales.hpp`, and the checks call the same functions the formulas do. A check
+`detail/scales.hpp`, and the checks call the same functions the formulas do. So are the
+smile's: the least total variance, each wing's slope, which the fit's limit and both tests
+read, the volatility from a total variance, and the join's weight and line. A check
 that formed the same quantity with a different grouping would guard a different set of inputs
 from the one the formulas use (§10.2 has the input that showed it).
 
@@ -205,28 +302,36 @@ C++ exception catching on.
 
 1. **Validate, then compute.** Every entry point checks its inputs before it computes, and
    an input outside the domain is an `std::invalid_argument` naming the reason (§4 names the
-   two checks that sit outside a `require_valid`).
+   checks that sit outside a `require_valid`).
    *Why:* a domain stated in code is a domain that can be tested at its boundary.
    *Held by:* `tests/test_limits.cpp`, `tests/test_monte_carlo.cpp`, `tests/test_pde.cpp`,
-   `tests/test_implied_vol.cpp`, `tests/test_bump_greeks.cpp`, `tests/test_paths.cpp`, each
-   of which asserts the refusals.
-2. **An input the closed form, the Monte Carlo or the path functions accept never produces a
-   NaN.** From the closed form, price, delta, vega, rho and dividend rho are finite; gamma
-   and theta may be infinite, where the true value is unbounded or exceeds a double. A Monte
-   Carlo estimate or a path value may saturate to infinity the same way. None of them may be
-   a NaN. The grid, the implied-vol solvers and bump Greeks are held to the reference grid
-   and to their refusals, not swept for NaNs. One documented exception: `norm_inv` accepts a
-   probability of one or more and returns a NaN.
+   `tests/test_implied_vol.cpp`, `tests/test_bump_greeks.cpp`, `tests/test_paths.cpp`,
+   `tests/test_minimise.cpp` and the suites `svi-limits`, `svi-fit` and `svi-surface-limits`
+   of `tests/test_svi.cpp`, each of which asserts the refusals.
+2. **An input the closed form, the Monte Carlo, the path functions, a slice, the fit or a
+   surface accept never produces a NaN.** From the closed form, price, delta, vega, rho and
+   dividend rho are finite; gamma and theta may be infinite, where the true value is
+   unbounded or exceeds a double. A Monte Carlo estimate or a path value may saturate to
+   infinity the same way, and so may a slice's or a surface's total variance, slope,
+   curvature, volatility or density; a total variance is never at or below zero, and `g` is
+   returned only if finite. None of them may be a NaN. The grid, the implied-vol solvers and
+   bump Greeks are held to the reference grid and to their refusals, not swept for NaNs. One
+   documented exception: `norm_inv` accepts a probability of one or more and returns a NaN.
    *Why:* an infinity compares correctly against a tolerance, while a NaN makes every
    ordered comparison false, so a check written as `error <= tolerance` fails on it and one
    written as `error > tolerance` passes it.
    *Held by:* the domain sweep in `tests/test_limits.cpp`, the Monte Carlo's in
-   `tests/test_monte_carlo.cpp`, `tests/test_paths.cpp`, and `tests/test_associations.cpp`;
-   the exception by `tests/test_rng.cpp`.
+   `tests/test_monte_carlo.cpp`, `tests/test_paths.cpp`, `tests/test_associations.cpp`, and
+   the three sweeps of `tests/test_svi.cpp`: over slices, over the fit's quotes and expiries,
+   and over surfaces, `k` and expiries; the exception by `tests/test_rng.cpp`.
 3. **Each product is formed once, in one association,** through `detail/scales.hpp`.
    *Why:* floating-point multiplication does not associate, so a check and a formula that
-   group one product differently guard different domains.
-   *Held by:* `tests/test_associations.cpp`.
+   group one product differently guard different domains. The wing slopes are an instance:
+   the fit holds each below its limit as `butterfly_test` forms it, which is true only
+   while both read one expression.
+   *Held by:* `tests/test_associations.cpp`; for the wing slopes, `detail/scales.hpp`, which
+   `src/svi.cpp`, `src/svi_fit.cpp` and `src/svi_surface.cpp` call, and the test of a wing
+   pushed past its limit in `tests/test_svi.cpp`, which reads the same functions.
 4. **The same seed gives the same result,** bit for bit, and the generator reproduces the
    committed fixture produced by the tutorial's TypeScript.
    *Held by:* `tests/test_rng.cpp`, `tests/test_monte_carlo.cpp`, `tests/test_paths.cpp`,
@@ -234,7 +339,9 @@ C++ exception catching on.
 5. **The exercise style is part of the contract's type.**
    *Why:* a function that can price only one of two contracts should refuse the other before
    the program runs, rather than price it as the wrong thing.
-   *Held by:* `tests/test_contract.cpp`, which fails by not compiling.
+   *Held by:* `tests/test_contract.cpp`, which fails by not compiling; for the price from a
+   surface, `static_assert`s in `tests/test_svi.cpp` that it accepts a European contract and
+   not an American one.
 6. **No dependency in the library.** The library includes nothing outside the C++ standard
    library; doctest and nlohmann/json are linked by the test executable only.
    *Held by:* `CMakeLists.txt`, where the library target links nothing but the project's
@@ -250,6 +357,16 @@ C++ exception catching on.
    *Held by:* `wasm/smoke.test.mjs`, which makes 500,000 refused calls — 100,000 of them a
    throwing getter, refused before the module is entered — and then reproduces the RNG
    fixture and one golden row exactly as before.
+8. **One scan.** The butterfly test of a slice, the butterfly test of a smile between two
+   expiries and the calendar test are one walk, in `detail/svi_scan.hpp`, over three
+   functions, with one settings type, `ScanSettings`, and one `require_valid` for it; and
+   `butterfly` of a surface is the slice's formulas applied to the surface's three numbers.
+   *Why:* a rule written twice can be changed in one place and not the other, and then two
+   tests that are meant to look alike do not.
+   *Held by:* `include/touchstone/detail/svi_scan.hpp` (`scan_below_zero`, which both tests
+   call; `svi_butterfly_test`, which both butterfly tests call); `tests/test_svi.cpp` (the
+   calendar test refuses the settings the butterfly test refuses, with the same messages; at a
+   slice's expiry the surface's report is the slice's, field for field).
 
 ## 7. Timings — one machine, one date
 
@@ -323,6 +440,40 @@ machine and the method are in `docs/evidence/T5/timing.txt`.
 - **Thomas without pivoting, with its precondition measured:** the dominance margin is
   computed for every grid and reported in `PdeResult`, as is the mesh Péclet number, which
   is reported rather than enforced.
+- **A wing is too steep at a slope of 2, Lee's bound, and not at QuantLib's 4.** Lee's moment
+  formula bounds the slope of total variance in each wing by 2, and at exactly 2 a raw SVI
+  wing still fails Gatheral and Jacquier's Lemma 2.2. QuantLib 1.43 checks
+  `b (1 + |rho|) <= 4`, so it accepts and values slices this library reports as too steep;
+  `tests/test_svi.cpp` values two of them through QuantLib's reference file.
+- **The fit is held to QuantLib's fit at the volatilities, not the five numbers.** Two fits
+  that agree in volatility at every quote answer the question equally well however they
+  spend the parameters, and at 91 days QuantLib's answer sits on its limit for `rho`, where a
+  parameter can move a long way for a small change in volatility. The tolerance, 1e-4 in
+  volatility, is wide beside how far QuantLib's own fit moves from other starting points:
+  `golden/SVI-SCHEMA.md` records up to 1.8e-8 on Linux and 2.5e-8 to 3.7e-8 on Windows.
+- **The fit minimises the squared error in volatility, every quote counted equally, through a
+  first-order weight.** Dividing each quote's error in total variance by `2 vol T` makes it
+  its error in volatility to first order while the inner problem stays linear in its three
+  unknowns, which is what lets that problem be solved exactly. The errors reported are the
+  true ones. QuantLib's fit is generated with its vega weighting off, so the two answer the
+  same question.
+- **Each expiry is fitted on its own.** A joint fit across expiries, or SSVI, can keep the
+  slices from crossing, but only by letting each expiry's quotes move the others' slices.
+  Here the fit of an expiry is the fit of its own quotes, and two slices that cross are what
+  `calendar_test` reports.
+- **The surface joins its slices by a straight line in total variance at the same `k`.** It
+  needs nothing beyond the two slices, it is the slice at a slice's own expiry, and along it
+  the total variance at each `k` moves at a constant rate, so neighbours that do not cross
+  make a surface that does not cross between them. The same `k`, not the same strike,
+  because the condition on total variance across expiries, Gatheral and Jacquier's Lemma
+  2.1, is stated at a fixed `k`.
+- **The surface refuses an expiry outside its first and last.** Any answer there would be a
+  model of the smile beyond the quotes that no slice holds, so there is none, and the
+  refusal names both ends of the range.
+- **The committed reference bytes are Linux's.** CI regenerates every reference file on
+  Linux and requires the committed bytes. Another platform can differ in the last bit of a
+  `log`, an `exp` or an integration, and QuantLib's fit in its late digits; that is inside
+  every tolerance, but it changes the bytes, so the file committed is the one CI writes.
 - **No `.clang-format`.** The closest configuration found still rewrites 46 lines in 14
   files — hand-aligned coefficient tables and initialiser rows, continuation lines, switch
   and enum layout — and the sources are not reformatted to suit a tool. `.editorconfig`
@@ -330,10 +481,14 @@ machine and the method are in `docs/evidence/T5/timing.txt`.
 
 ## 9. Deliberately unspecified / out of scope
 
-Out of scope for v1, and entering only by amendment of the constitution: volatility surfaces,
-local and stochastic volatility, jumps, rates and curve building, exotics, credit, and live
-market data. American exercise is priced by the grid alone, with no closed form and no
-early-exercise boundary reported.
+Out of scope, and entering only by amendment of the constitution: local and stochastic
+volatility, jumps, rates and curve building, exotics, credit, and live market data. American
+exercise is priced by the grid alone, with no closed form and no early-exercise boundary
+reported.
+
+Not done by the surface: SSVI, or any fit of more than one expiry at a time; Greeks read
+from a surface; an answer at an expiry before its first slice or after its last; a join
+proved free of butterfly arbitrage; and bid and ask, since a quote is one mid volatility.
 
 Not claimed, because not done here: an MSVC build; a browser loading the artifact in this
 repository's CI, which runs it in Node; any timing beyond §7. The closed form was timed
@@ -354,6 +509,8 @@ records it as that machine's numbers; nothing here claims them.
 | T4 | 2026-11-13 | The WebAssembly artifact and its release workflow; `crank_nicolson_surface`; released as `v0.4.0`. |
 | T5 | 2026-11-14 | This document, the timings in §7, comments that carry reasoning and not history, version 1.0.0; released as `v1.0.0`. Fable tollgate: PASS WITH DEFECTS, all of them wording, closed before the merge. |
 | T6 | 2026-11-20 | What the demos need from the browser build: the payoff at many spots, a sample of paths from the caller's normals, the closed form at many points, and their bindings with `normCdf`, `normPdf` and `impliedVolNewtonBrent`; an array argument costs its own length; version 1.1.0; released as `v1.1.0`. The signatures were proposed by the session and ruled on by the owner before any was built. |
+| T7 | 2026-12-10 | The SVI slice: its total variance, slope and curvature, its volatility, `g` and the density, and the butterfly test, with a wing too steep at Lee's 2; the generated Heston market and QuantLib's slice volatilities as reference files. |
+| T8 | | The fit of one expiry's quotes to a slice, by `nelder_mead` over an inner problem solved exactly, with QuantLib's own fit as a reference file; the surface, its slices joined in total variance; the calendar test, one scan with the butterfly test; a European vanilla priced from the surface; this document and the README brought up to the surface. |
 
 Each has an evidence pack under `docs/evidence/<milestone>/`.
 
@@ -461,3 +618,4 @@ Removed at T5:
 | 2026-11-19 | Touchstone 1.1.0: §1 to §9 for what it added and the sentences it made untrue; §10.1's T6 row. |
 | 2026-11-20 | §10.1: T6's row completed with its date and its release, once T6 had passed. |
 | 2026-11-28 | §1: the tutorial's demos run on the WebAssembly build, once the tutorial's milestone L5 had passed. |
+| 2026-12-11 | The volatility surface: the status; §1 to §6 and §8 to §10.1 for the slice, its fit, the surface, its two tests and its price, and the sentences they made untrue. §7 unchanged. |
