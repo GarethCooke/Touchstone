@@ -43,7 +43,7 @@
 namespace {
 
 using touchstone::ButterflyTestReport;
-using touchstone::ButterflyTestSettings;
+using touchstone::ScanSettings;
 using touchstone::ButterflyVerdict;
 using touchstone::QuotedMarket;
 using touchstone::SviSlice;
@@ -1113,11 +1113,11 @@ TEST_SUITE("svi-limits")
     TEST_CASE("every refusal of the scan's settings, at its boundary")
     {
         const SviSlice& vogt = reference("vogt").slice;
-        const auto accepted = [&](ButterflyTestSettings s) {
+        const auto accepted = [&](ScanSettings s) {
             CHECK_NOTHROW(touchstone::require_valid(s));
             CHECK_NOTHROW(touchstone::butterfly_test(vogt, s));
         };
-        const auto refused = [&](ButterflyTestSettings s, const char* reason) {
+        const auto refused = [&](ScanSettings s, const char* reason) {
             CHECK_THROWS_WITH_AS(touchstone::require_valid(s), doctest::Contains(reason),
                                  std::invalid_argument);
             CHECK_THROWS_WITH_AS(touchstone::butterfly_test(vogt, s), doctest::Contains(reason),
@@ -1267,10 +1267,10 @@ TEST_SUITE("svi-limits")
 
             // Two ranges every slice shares, and one across its own vertex where a
             // double holds that range.
-            const std::vector<ButterflyTestSettings> settings{
+            const std::vector<ScanSettings> settings{
                 {-2.5, 2.5, 11}, {-largest / 2.0, largest / 2.0, 5},
                 {s.m - 3.0 * s.sigma, s.m + 3.0 * s.sigma, 11}};
-            for (const ButterflyTestSettings& setting : settings) {
+            for (const ScanSettings& setting : settings) {
                 try {
                     touchstone::require_valid(setting);
                 } catch (const std::invalid_argument&) {

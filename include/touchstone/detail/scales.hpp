@@ -105,6 +105,15 @@ namespace touchstone::detail {
     return 2.0 * vol * years;
 }
 
+/// `sqrt(w) / sqrt(T)` — the volatility whose total variance over `years` is `w`,
+/// the inverse of `total_variance`. Each square root is taken on its own, so
+/// that neither `w / T` overflowing nor its underflowing to zero can reach the
+/// result: it is above zero for any `w` and `T` above zero.
+[[nodiscard]] inline double vol_of_total_variance(double w, double years) noexcept
+{
+    return std::sqrt(w) / std::sqrt(years);
+}
+
 /// `(μ − σ²/2) T` — the drift of the log-price over a time, formed as
 /// `μ T − (σ√T)² / 2`. The exact GBM step and the grid's forward both read the
 /// log-price's drift from here, so they cannot form it two ways; per unit of time
@@ -175,6 +184,24 @@ namespace touchstone::detail {
 [[nodiscard]] inline double svi_right_wing_slope(double b, double rho) noexcept
 {
     return b * (1.0 + rho);
+}
+
+// --- Two slices joined across expiries ------------------------------------------
+
+/// `t = (T − T₁) / (T₂ − T₁)` — how far `years` is from the earlier slice's
+/// expiry towards the later's, as a fraction of the way.
+[[nodiscard]] inline double svi_join_weight(double years,
+                                            double earlier_years,
+                                            double later_years) noexcept
+{
+    return (years - earlier_years) / (later_years - earlier_years);
+}
+
+/// `(1 − t) earlier + t later` — the straight line between two slices' numbers
+/// at one `k`, at the weight `svi_join_weight` gives.
+[[nodiscard]] inline double svi_join(double earlier, double later, double weight) noexcept
+{
+    return (1.0 - weight) * earlier + weight * later;
 }
 
 }  // namespace touchstone::detail

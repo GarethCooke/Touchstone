@@ -89,6 +89,7 @@ add_library(touchstone STATIC
     src/pde.cpp
     src/svi.cpp
     src/svi_fit.cpp
+    src/svi_surface.cpp
     src/tridiagonal.cpp)
 add_library(touchstone::touchstone ALIAS touchstone)
 
@@ -116,13 +117,15 @@ set(TOUCHSTONE_HEADERS
     root_finding.hpp
     svi.hpp
     svi_fit.hpp
+    svi_surface.hpp
     tridiagonal.hpp
     detail/callable.hpp
     detail/checks.hpp
     detail/differences.hpp
     detail/grid_solver.hpp
     detail/path_generator.hpp
-    detail/scales.hpp)
+    detail/scales.hpp
+    detail/svi_scan.hpp)
 
 set(touchstone_header_check_sources "")
 foreach(header IN LISTS TOUCHSTONE_HEADERS)
