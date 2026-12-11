@@ -1,15 +1,12 @@
-// The SVI slice, held three ways and at its edges, and its fit to quotes.
+// The SVI slice, held three ways and at its edges; its fit to quotes; and the surface.
 //
-// To QuantLib: every volatility in `golden/svi_slice.json`, at the file's own
-// tolerance. To itself: the slope and curvature against differences of the
-// value. To prices: the density against the second difference in the strike of
-// closed-form calls, and the sign of `g` against the sign of each butterfly, on
-// slices that pass and slices built to fail. Then the scan's known answers, the
-// wing bound at its edge, every refusal, and a sweep for a NaN or a total
-// variance at or below zero. The fit is the last suite, `svi-fit`, introduced there.
-//
-// The slices and the strike ladder are read from the slice file, and the market
-// and QuantLib's fit from theirs; none is retyped here.
+// To QuantLib: every volatility in `golden/svi_slice.json`, at the file's own tolerance. To
+// itself: the slope and curvature against differences of the value. To prices: the density
+// against the second difference in the strike of closed-form calls, and the sign of `g` against
+// the sign of each butterfly, on slices that pass and slices built to fail. Then the scan's
+// known answers, the wing bound at its edge, every refusal, and a sweep for a NaN or a total
+// variance at or below zero. The fit (`svi-fit`) and the surface (three suites) follow. The
+// slices, strikes, market and QuantLib's fit are read from their files; none is retyped here.
 
 #include "errors.hpp"
 #include "json_file.hpp"
@@ -17,7 +14,9 @@
 #include <touchstone/black_scholes.hpp>
 #include <touchstone/normal.hpp>
 #include <touchstone/svi_fit.hpp>
+#include <touchstone/svi_surface.hpp>
 #include <touchstone/detail/scales.hpp>
+#include <touchstone/detail/svi_scan.hpp>
 
 #include <doctest/doctest.h>
 
@@ -25,6 +24,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <iomanip>
 #include <limits>
@@ -43,9 +43,9 @@
 namespace {
 
 using touchstone::ButterflyTestReport;
-using touchstone::ScanSettings;
 using touchstone::ButterflyVerdict;
 using touchstone::QuotedMarket;
+using touchstone::ScanSettings;
 using touchstone::SviSlice;
 using touchstone::TotalVariance;
 using touchstone::testing::scaled_error;
@@ -236,28 +236,28 @@ std::vector<double> derivative_points(const SviSlice& slice)
     return ks;
 }
 
-[[nodiscard]] double w_at(const SviSlice& slice, double k)
-{
-    return touchstone::total_variance(slice, k).value;
-}
-
-/// The worst scaled error, over every slice of the file at `derivative_points`,
-/// between one of the library's derivatives and a difference of the value whose
-/// step is `sigma / steps_per_sigma`: the curve bends over a distance of sigma,
-/// so the step that resolves it is tied to sigma.
-template <class Difference>
-Worst derivative_errors(double TotalVariance::*derivative, double steps_per_sigma,
-                        Difference difference)
+/// One derivative of the total variance, held to a difference of the value whose step is
+/// `sigma / steps_per_sigma`: the curve bends over a distance of sigma, so the step that
+/// resolves it is tied to sigma. The slope's and the curvature's are defined further down.
+struct DerivativeCheck {
+    double TotalVariance::*derivative;
+    double steps_per_sigma;
+    double tolerance;
+    double (*difference)(const std::function<double(double)>& w, double k, double step);
+};
+const DerivativeCheck& slope_check();
+const DerivativeCheck& curvature_check();
+/// `check` at each of `ks` on the smile `at`, whose vertex is `sigma` wide, into `worst`.
+void observe_derivative(Worst& worst, const DerivativeCheck& check, const std::string& label,
+                        const std::function<TotalVariance(double)>& at,
+                        const std::vector<double>& ks, double sigma);
+/// `check` over every slice of the file, at `derivative_points`.
+Worst derivative_errors(const DerivativeCheck& check)
 {
     Worst worst;
     for (const Reference& r : slice_file().slices) {
-        const double step = r.slice.sigma / steps_per_sigma;
-        for (const double k : derivative_points(r.slice)) {
-            const auto w = [&](double at) { return w_at(r.slice, at); };
-            const double error = scaled_error(touchstone::total_variance(r.slice, k).*derivative,
-                                              difference(w, k, step));
-            worst.observe(error, Where{r.label, k});
-        }
+        const auto at = [&](double k) { return touchstone::total_variance(r.slice, k); };
+        observe_derivative(worst, check, r.label, at, derivative_points(r.slice), r.slice.sigma);
     }
     return worst;
 }
@@ -459,22 +459,22 @@ TEST_SUITE("svi")
 
     TEST_CASE("the slope against a central difference of the value")
     {
-        constexpr double tolerance = 1e-7;
-        const Worst worst = derivative_errors(
-            &TotalVariance::slope, 10'000.0, [](const auto& w, double k, double step) {
-                return (w(k + step) - w(k - step)) / (2.0 * step);
-            });
+        const DerivativeCheck& check = slope_check();
+        const double tolerance = check.tolerance;
+        const Worst worst = derivative_errors(check);
+        // The suite `svi-surface` holds the smile between two expiries to the same check,
+        // with the same step and tolerance.
         MESSAGE(report("slope against a central difference", worst, tolerance));
         CHECK(worst.value() <= tolerance);
     }
 
     TEST_CASE("the curvature against a second difference of the value")
     {
-        constexpr double tolerance = 1e-4;
-        const Worst worst = derivative_errors(
-            &TotalVariance::curvature, 1'000.0, [](const auto& w, double k, double step) {
-                return (w(k + step) - 2.0 * w(k) + w(k - step)) / (step * step);
-            });
+        const DerivativeCheck& check = curvature_check();
+        const double tolerance = check.tolerance;
+        const Worst worst = derivative_errors(check);
+        // The suite `svi-surface` holds the smile between two expiries to the same check,
+        // with the same step and tolerance.
         MESSAGE(report("curvature against a second difference", worst, tolerance));
         CHECK(worst.value() <= tolerance);
     }
@@ -2317,5 +2317,1176 @@ TEST_SUITE("svi-fit")
         CHECK(s.search.x_tolerance == 1e-11);
         CHECK(s.search.f_tolerance == 1e-14);
         CHECK(s.search.max_evaluations == 2000);
+    }
+}
+
+// --- The surface ----------------------------------------------------------------
+//
+// Slices joined across expiries. At a slice's expiry, every number the surface
+// returns is held to the slice's own; between two, the join to known answers and
+// to the derivative checks above, and its smile to the butterfly scan. The
+// calendar scan is held to known answers on surfaces that pass and surfaces built
+// to fail, and the sign of each gap to the sign of a calendar spread of
+// closed-form prices. The market's 81 quotes are repriced from its fitted surface.
+// Then every refusal at its boundary, the defaults, and a sweep for a NaN.
+
+namespace {
+
+using touchstone::CalendarPair;
+using touchstone::CalendarTestReport;
+using touchstone::CalendarVerdict;
+using touchstone::NegativeStretch;
+using touchstone::OptionType;
+using touchstone::SviSurface;
+
+// The two derivative checks, which the slice's suite above and the surface's
+// below both hold a smile to.
+
+const DerivativeCheck& slope_check()
+{
+    static const DerivativeCheck check{
+        &TotalVariance::slope, 10'000.0, 1e-7,
+        [](const std::function<double(double)>& w, double k, double step) {
+            return (w(k + step) - w(k - step)) / (2.0 * step);
+        }};
+    return check;
+}
+
+const DerivativeCheck& curvature_check()
+{
+    static const DerivativeCheck check{
+        &TotalVariance::curvature, 1'000.0, 1e-4,
+        [](const std::function<double(double)>& w, double k, double step) {
+            return (w(k + step) - 2.0 * w(k) + w(k - step)) / (step * step);
+        }};
+    return check;
+}
+
+void observe_derivative(Worst& worst, const DerivativeCheck& check, const std::string& label,
+                        const std::function<TotalVariance(double)>& at,
+                        const std::vector<double>& ks, double sigma)
+{
+    const double step = sigma / check.steps_per_sigma;
+    const std::function<double(double)> w = [&](double x) { return at(x).value; };
+    for (const double k : ks) {
+        worst.observe(scaled_error(at(k).*check.derivative, check.difference(w, k, step)),
+                      Where{label, k});
+    }
+}
+
+std::string to_string(CalendarVerdict verdict)
+{
+    switch (verdict) {
+    case CalendarVerdict::LaterWingFlatter:
+        return "a later wing is flatter";
+    case CalendarVerdict::SlicesCross:
+        return "the slices cross";
+    case CalendarVerdict::NoneFound:
+        return "none found";
+    }
+    return "?";
+}
+
+/// The five numbers of `from` at another expiry.
+SviSlice moved_to(const SviSlice& from, double expiry_years)
+{
+    SviSlice slice = from;
+    slice.expiry_years = expiry_years;
+    return slice;
+}
+
+/// A surface, and what the tests call it.
+struct Surface {
+    std::string label;
+    SviSurface surface;
+};
+
+/// The slice file's four skew slices, each at its own `expiry_days / 365`.
+SviSurface reference_surface()
+{
+    SviSurface surface;
+    for (const char* label : {"skew-91d", "skew-182d", "skew-365d", "skew-730d"}) {
+        surface.slices.push_back(reference(label).slice);
+    }
+    return surface;
+}
+
+/// The market's four fits at the default settings.
+SviSurface fitted_surface()
+{
+    SviSurface surface;
+    for (const SviFit& found : market_fits()) {
+        surface.slices.push_back(found.slice);
+    }
+    return surface;
+}
+
+/// Two slices, written `(a, b, rho, m, sigma)`: the earlier at half a year and the
+/// later at one.
+SviSurface half_and_one(const SviSlice& earlier, const SviSlice& later)
+{
+    return SviSurface{{moved_to(earlier, 0.5), moved_to(later, 1.0)}};
+}
+
+const SviSlice crosses_earlier{0.02, 0.1, -0.3, 0.0, 0.1, 0.0};
+const SviSlice crosses_later{0.025, 0.1, -0.3, 0.0, 0.02, 0.0};
+
+/// The surfaces the calendar test is held on: the two that pass, and five pairs
+/// built to pass or to fail one way each. Eleven neighbouring pairs in all.
+const std::vector<Surface>& calendar_surfaces()
+{
+    static const std::vector<Surface> surfaces{
+        {"reference", reference_surface()},
+        {"fitted", fitted_surface()},
+        {"crosses near the money", half_and_one(crosses_earlier, crosses_later)},
+        {"a later wing flatter, nothing on the range",
+         half_and_one({0.01, 0.05, 0.0, 0.1, 0.1, 0.0}, {0.2, 0.04, 0.0, 0.1, 0.1, 0.0})},
+        {"later lower everywhere",
+         half_and_one(reference("skew-365d").slice, reference("skew-182d").slice)},
+        {"crosses and runs to the right end",
+         half_and_one({0.02, 0.1, 0.5, 0.0, 0.1, 0.0}, {0.0313, 0.1, -0.5, 0.0, 0.1, 0.0})},
+        {"the same five numbers twice",
+         half_and_one({0.02, 0.08, 0.0, 0.0, 0.15, 0.0}, {0.02, 0.08, 0.0, 0.0, 0.15, 0.0})},
+    };
+    return surfaces;
+}
+
+/// Three slices whose first pair is clean and whose second crosses: `skew-91d`'s
+/// five at a quarter of a year, before the two of "crosses near the money".
+SviSurface clean_then_crossing()
+{
+    return SviSurface{{moved_to(reference("skew-91d").slice, 0.25), moved_to(crosses_earlier, 0.5),
+                       moved_to(crosses_later, 1.0)}};
+}
+
+/// A surface whose earlier slice fails the butterfly test near the money, before
+/// `skew-730d`.
+SviSurface failing_then_skew()
+{
+    return SviSurface{{reference("fails-near-the-money").slice, reference("skew-730d").slice}};
+}
+
+/// One pair's known answer: the least gap to `tolerance`, scaled; where it was
+/// found, exactly; each stretch, its ends to `known_answer_tolerance`; and which
+/// later wing is flatter.
+struct KnownPair {
+    double least_gap{};
+    double least_gap_at{};
+    double tolerance{};
+    std::vector<NegativeStretch> stretches;
+    bool left_flatter{};
+    bool right_flatter{};
+};
+
+struct KnownCalendar {
+    std::string label;
+    std::vector<KnownPair> pairs;
+    CalendarVerdict verdict{};
+};
+
+/// At the defaults, from a transcription of the scan into Python independent of
+/// this library. The fitted surface's least gaps are given to three digits, and
+/// held to half a unit of the last.
+const std::vector<KnownCalendar>& known_calendars()
+{
+    constexpr double held = known_answer_tolerance;
+    static const std::vector<KnownCalendar> known{
+        {"reference",
+         {{0.005094346615, 0.25, held, {}, false, false},
+          {0.007353860947, 1.72, held, {}, false, false},
+          {0.021995577830, 0.915, held, {}, false, false}},
+         CalendarVerdict::NoneFound},
+        {"fitted",
+         {{0.00509, 0.4975, 5e-6, {}, false, false},
+          {0.0113, 0.4625, 5e-5, {}, false, false},
+          {0.0217, 0.895, 5e-5, {}, false, false}},
+         CalendarVerdict::NoneFound},
+        // The stretch's ends are ±sqrt(0.004641).
+        {"crosses near the money",
+         {{-0.003, 0.0, held, {{-0.068124885321, 0.068124885321, false, false}}, false, false}},
+         CalendarVerdict::SlicesCross},
+        {"a later wing flatter, nothing on the range",
+         {{0.163980776338, -2.5, held, {}, true, true}},
+         CalendarVerdict::LaterWingFlatter},
+        {"later lower everywhere",
+         {{-0.071325829704, -2.5, held, {{-2.5, 2.5, true, true}}, true, true}},
+         CalendarVerdict::LaterWingFlatter},
+        {"crosses and runs to the right end",
+         {{-0.2387, 2.5, held, {{0.113, 2.5, false, true}}, false, true}},
+         CalendarVerdict::LaterWingFlatter},
+        {"the same five numbers twice",
+         {{0.0, -2.5, held, {}, false, false}},
+         CalendarVerdict::NoneFound},
+    };
+    return known;
+}
+
+/// The report agrees with a known answer. Returns the worst scaled difference of
+/// the numbers held to `known_answer_tolerance`.
+double check_calendar(const SviSurface& surface, const CalendarTestReport& got,
+                      const KnownCalendar& expected)
+{
+    double worst = 0.0;
+    REQUIRE(got.pairs.size() == expected.pairs.size());
+    REQUIRE(surface.slices.size() == got.pairs.size() + 1);
+    for (std::size_t i = 0; i < expected.pairs.size(); ++i) {
+        CAPTURE(i);
+        const CalendarPair& pair = got.pairs[i];
+        const KnownPair& known = expected.pairs[i];
+        CHECK(pair.earlier_expiry_years == surface.slices[i].expiry_years);
+        CHECK(pair.later_expiry_years == surface.slices[i + 1].expiry_years);
+        const double error = scaled_error(pair.least_gap, known.least_gap);
+        CHECK(error <= known.tolerance);
+        if (known.tolerance == known_answer_tolerance) {
+            worst = std::max(worst, error);
+        }
+        CHECK(std::abs(pair.least_gap_at - known.least_gap_at) <= 1e-12);
+        REQUIRE(pair.negative_stretches.size() == known.stretches.size());
+        for (std::size_t j = 0; j < known.stretches.size(); ++j) {
+            const NegativeStretch& stretch = pair.negative_stretches[j];
+            worst = std::max(worst, check_known(stretch.lower, known.stretches[j].lower));
+            worst = std::max(worst, check_known(stretch.upper, known.stretches[j].upper));
+            CHECK(stretch.lower_is_range_end == known.stretches[j].lower_is_range_end);
+            CHECK(stretch.upper_is_range_end == known.stretches[j].upper_is_range_end);
+        }
+        CHECK(pair.later_left_wing_flatter == known.left_flatter);
+        CHECK(pair.later_right_wing_flatter == known.right_flatter);
+    }
+    CHECK(to_string(got.verdict) == to_string(expected.verdict));
+    return worst;
+}
+
+/// Every number the surface returns at `slice`'s own expiry against the slice's,
+/// at each of `ks`, and the whole butterfly report: the largest scaled difference.
+double at_slice_difference(const SviSurface& surface, const SviSlice& slice,
+                           const std::vector<double>& ks)
+{
+    double worst = 0.0;
+    const auto observe = [&](double got, double expected) {
+        worst = std::max(worst, scaled_error(got, expected));
+    };
+    const double t = slice.expiry_years;
+    for (const double k : ks) {
+        const TotalVariance from_surface = touchstone::total_variance(surface, k, t);
+        const TotalVariance from_slice = touchstone::total_variance(slice, k);
+        observe(from_surface.value, from_slice.value);
+        observe(from_surface.slope, from_slice.slope);
+        observe(from_surface.curvature, from_slice.curvature);
+        observe(touchstone::vol(surface, k, t), touchstone::vol(slice, k));
+        const touchstone::Butterfly b_surface = touchstone::butterfly(surface, k, t);
+        const touchstone::Butterfly b_slice = touchstone::butterfly(slice, k);
+        observe(b_surface.g, b_slice.g);
+        observe(b_surface.density, b_slice.density);
+    }
+    const ButterflyTestReport r_surface = touchstone::butterfly_test(surface, t);
+    const ButterflyTestReport r_slice = touchstone::butterfly_test(slice);
+    CHECK(r_surface.scanned.lower == r_slice.scanned.lower);
+    CHECK(r_surface.scanned.upper == r_slice.scanned.upper);
+    CHECK(r_surface.scanned.points == r_slice.scanned.points);
+    observe(r_surface.least_g, r_slice.least_g);
+    observe(r_surface.least_g_at, r_slice.least_g_at);
+    REQUIRE(r_surface.negative_stretches.size() == r_slice.negative_stretches.size());
+    for (std::size_t i = 0; i < r_slice.negative_stretches.size(); ++i) {
+        observe(r_surface.negative_stretches[i].lower, r_slice.negative_stretches[i].lower);
+        observe(r_surface.negative_stretches[i].upper, r_slice.negative_stretches[i].upper);
+        CHECK(r_surface.negative_stretches[i].lower_is_range_end
+              == r_slice.negative_stretches[i].lower_is_range_end);
+        CHECK(r_surface.negative_stretches[i].upper_is_range_end
+              == r_slice.negative_stretches[i].upper_is_range_end);
+    }
+    observe(r_surface.left_wing_slope, r_slice.left_wing_slope);
+    observe(r_surface.right_wing_slope, r_slice.right_wing_slope);
+    CHECK(r_surface.left_wing_too_steep == r_slice.left_wing_too_steep);
+    CHECK(r_surface.right_wing_too_steep == r_slice.right_wing_too_steep);
+    CHECK(to_string(r_surface.verdict) == to_string(r_slice.verdict));
+    return worst;
+}
+
+/// The slice's total variance at `k`.
+double w_of(const SviSlice& slice, double k)
+{
+    return touchstone::total_variance(slice, k).value;
+}
+
+/// An expiry a fraction of the way from slice `i`'s to the next's.
+double between(const SviSurface& surface, std::size_t i, double fraction)
+{
+    const double earlier = surface.slices[i].expiry_years;
+    const double later = surface.slices[i + 1].expiry_years;
+    return earlier + fraction * (later - earlier);
+}
+
+constexpr double quarters[] = {0.25, 0.5, 0.75};
+
+/// The out-of-the-money option at `k` at `slice`'s expiry — a put where `k < 0`,
+/// a call otherwise — struck at `F e^k` with that expiry's own forward, priced by
+/// the closed form at the slice's volatility at `k`, over `S e^{−qT}`. That is
+/// Black's undiscounted price over the forward, a function of `k` and the total
+/// variance alone, and it rises with the total variance.
+double scaled_out_of_the_money_price(const SviSlice& slice, double k)
+{
+    const QuotedMarket& market = market_file().market;
+    const double t = slice.expiry_years;
+    const touchstone::EuropeanVanilla option{touchstone::forward(market, t) * std::exp(k), t,
+                                             k < 0.0 ? OptionType::Put : OptionType::Call};
+    return touchstone::price(option, market.at(touchstone::vol(slice, k)))
+           / touchstone::ClosedFormQuote(option, market).discounted_spot();
+}
+
+/// A quote's type, as the market file writes it.
+OptionType option_type(const nlohmann::json& quote)
+{
+    return quote.at("type").get<std::string>() == "call" ? OptionType::Call : OptionType::Put;
+}
+
+template <class Contract>
+concept priced_from_a_surface =
+    requires(const Contract& c, const QuotedMarket& q, const SviSurface& s) {
+        touchstone::price(c, q, s);
+    };
+
+// An American contract is refused at compile time, as the closed form refuses it.
+static_assert(priced_from_a_surface<touchstone::EuropeanVanilla>);
+static_assert(!priced_from_a_surface<touchstone::AmericanVanilla>);
+
+}  // namespace
+
+TEST_SUITE("svi-surface")
+{
+    TEST_CASE("at a slice's expiry the surface returns the slice's own numbers")
+    {
+        constexpr double tolerance = 1e-14;
+        std::vector<Surface> surfaces = calendar_surfaces();
+        surfaces.push_back({"clean, then crossing", clean_then_crossing()});
+        surfaces.push_back({"failing, then skew", failing_then_skew()});
+        Worst worst;
+        std::size_t slices = 0;
+        for (const Surface& s : surfaces) {
+            for (const SviSlice& slice : s.surface.slices) {
+                CAPTURE(s.label);
+                CAPTURE(slice.expiry_years);
+                const double difference =
+                    at_slice_difference(s.surface, slice, derivative_points(slice));
+                CHECK(difference <= tolerance);
+                worst.observe(difference, Where{s.label, slice.expiry_years, "T"});
+                ++slices;
+            }
+        }
+        CHECK(slices == 23);
+        MESSAGE("every number at a slice's expiry against the slice's own, at " << slices
+                << " slices of " << surfaces.size() << " surfaces: worst " << worst.value()
+                << " against " << tolerance);
+    }
+
+    TEST_CASE("the join's known answers on the reference surface")
+    {
+        // From a transcription of the join into Python, independent of this
+        // library, at `k` of −0.3, 0 and 0.25 and three expiries between the slices.
+        struct Row {
+            int days;
+            double k;
+            double w;
+            double vol;
+            double slope;
+            double curvature;
+        };
+        constexpr double tolerance = 1e-12;
+        const Row rows[] = {
+            {136, -0.3, 0.022081502429541969, 0.24343963478687644, -0.046598825021476124,
+             0.004942860466869597},
+            {136, 0.0, 0.0091422923117784072, 0.15664066910962544, -0.029682635824101146,
+             0.28239892115039275},
+            {136, 0.25, 0.0080531281216977631, 0.1470141991046444, 0.0053512440412394134,
+             0.016464494755550785},
+            {273, -0.3, 0.043543213132844602, 0.24128223403239624, -0.069033283424382118,
+             0.0087840938744844218},
+            {273, 0.0, 0.024002494114944256, 0.17914029895714869, -0.054265942659794317,
+             0.17805421616832299},
+            {273, 0.25, 0.016584765180401693, 0.14890859711964738, -0.0092228825529119503,
+             0.1251845288906221},
+            {547, -0.3, 0.082499177411289643, 0.23462677879834675, -0.088855799726067045,
+             0.015408286334976019},
+            {547, 0.0, 0.056977370957121329, 0.19498624335926583, -0.078872674372865738,
+             0.067593490583325947},
+            {547, 0.25, 0.040882056205661318, 0.16516542322584292, -0.044199574153863232,
+             0.17911679286466955},
+        };
+        const SviSurface surface = reference_surface();
+        Worst worst;
+        for (const Row& row : rows) {
+            const double t = row.days / days_per_year;
+            const TotalVariance at = touchstone::total_variance(surface, row.k, t);
+            const std::string label = std::to_string(row.days) + "d";
+            for (const auto& [got, expected] :
+                 {std::pair{at.value, row.w}, std::pair{touchstone::vol(surface, row.k, t), row.vol},
+                  std::pair{at.slope, row.slope}, std::pair{at.curvature, row.curvature}}) {
+                const double error = scaled_error(got, expected);
+                CAPTURE(label);
+                CAPTURE(row.k);
+                CHECK(error <= tolerance);
+                worst.observe(error, Where{label, row.k});
+            }
+        }
+        MESSAGE(report("the join against its known answers, scaled", worst, tolerance));
+    }
+
+    TEST_CASE("the slope and the curvature between expiries against differences of the value")
+    {
+        // At a quarter, a half and three quarters of the way between each pair of
+        // the reference and the fitted surface, at both slices' derivative points,
+        // with the step tied to the narrower of the two vertices.
+        for (const DerivativeCheck* check : {&slope_check(), &curvature_check()}) {
+            Worst worst;
+            for (const Surface& s : {calendar_surfaces()[0], calendar_surfaces()[1]}) {
+                for (std::size_t i = 0; i + 1 < s.surface.slices.size(); ++i) {
+                    const SviSlice& earlier = s.surface.slices[i];
+                    const SviSlice& later = s.surface.slices[i + 1];
+                    std::vector<double> ks = derivative_points(earlier);
+                    for (const double k : derivative_points(later)) {
+                        ks.push_back(k);
+                    }
+                    for (const double fraction : quarters) {
+                        const double t = between(s.surface, i, fraction);
+                        observe_derivative(
+                            worst, *check, s.label + " T=" + std::to_string(t),
+                            [&](double k) { return touchstone::total_variance(s.surface, k, t); },
+                            ks, std::min(earlier.sigma, later.sigma));
+                    }
+                }
+            }
+            const bool slope = check == &slope_check();
+            MESSAGE(report(slope ? "between expiries, slope against a central difference"
+                                 : "between expiries, curvature against a second difference",
+                           worst, check->tolerance));
+            CHECK(worst.value() <= check->tolerance);
+        }
+    }
+
+    TEST_CASE("the butterfly scan between expiries")
+    {
+        // The reference surface at three expiries, against known answers.
+        const SviSurface reference = reference_surface();
+        const std::pair<int, double> known[] = {
+            {136, 0.276471647936}, {273, 0.300539163346}, {547, 0.339821109934}};
+        double worst = 0.0;
+        for (const auto& [days, least_g] : known) {
+            CAPTURE(days);
+            const ButterflyTestReport got = touchstone::butterfly_test(reference, days / days_per_year);
+            worst = std::max(worst, check_known(got.least_g, least_g));
+            CHECK(got.least_g_at == -2.5);
+            CHECK(got.negative_stretches.empty());
+            CHECK(to_string(got.verdict) == to_string(ButterflyVerdict::NoneFound));
+        }
+
+        // The fitted surface a quarter, a half and three quarters of the way
+        // between each pair: nothing found.
+        const SviSurface fitted = fitted_surface();
+        std::ostringstream least;
+        least << std::setprecision(6);
+        for (std::size_t i = 0; i + 1 < fitted.slices.size(); ++i) {
+            least << "\n    " << market_expiries()[i].days << "d to " << market_expiries()[i + 1].days
+                  << "d:";
+            for (const double fraction : quarters) {
+                const ButterflyTestReport got =
+                    touchstone::butterfly_test(fitted, between(fitted, i, fraction));
+                CHECK(to_string(got.verdict) == to_string(ButterflyVerdict::NoneFound));
+                least << ' ' << got.least_g << " at k " << got.least_g_at << ';';
+            }
+        }
+        MESSAGE("the reference surface's least g at 136, 273 and 547 days against the known "
+                "answers: worst "
+                << worst << " against " << known_answer_tolerance
+                << "\n  the fitted surface's least g a quarter, a half and three quarters of the "
+                   "way:"
+                << least.str());
+    }
+
+    TEST_CASE("between a failing slice and a passing one, the scan finds what is there")
+    {
+        // At the failing slice's own expiry the report is the slice's; between, it
+        // is whatever the scan of the joined smile finds, and each end of a stretch
+        // that is not the range's is a root of the surface's own g.
+        const SviSurface surface = failing_then_skew();
+        const SviSlice& failing = surface.slices.front();
+        const ButterflyTestReport at_slice =
+            touchstone::butterfly_test(surface, failing.expiry_years);
+        CHECK(to_string(at_slice.verdict) == to_string(ButterflyVerdict::NegativeDensity));
+        CHECK(at_slice.least_g == touchstone::butterfly_test(failing).least_g);
+
+        std::ostringstream found;
+        found << std::setprecision(9);
+        std::size_t ends = 0;
+        for (const double fraction : {0.01, 0.1, 0.25, 0.5, 0.75}) {
+            const double t = between(surface, 0, fraction);
+            const ButterflyTestReport got = touchstone::butterfly_test(surface, t);
+            found << "\n    " << fraction << " of the way: " << to_string(got.verdict)
+                  << ", least g " << got.least_g << ", stretches";
+            for (const NegativeStretch& stretch : got.negative_stretches) {
+                found << " [" << stretch.lower << ", " << stretch.upper << "]";
+                for (const auto& [end, is_range_end] :
+                     {std::pair{stretch.lower, stretch.lower_is_range_end},
+                      std::pair{stretch.upper, stretch.upper_is_range_end}}) {
+                    if (is_range_end) {
+                        continue;
+                    }
+                    const double either_side = 1e-11;
+                    const double below = touchstone::butterfly(surface, end - either_side, t).g;
+                    const double above = touchstone::butterfly(surface, end + either_side, t).g;
+                    CAPTURE(fraction);
+                    CAPTURE(end);
+                    CHECK(((below < 0.0) != (above < 0.0)));
+                    ++ends;
+                }
+            }
+            CHECK(((got.least_g < 0.0) == !got.negative_stretches.empty()));
+        }
+        CHECK(ends > 0);
+        MESSAGE("fails-near-the-money, then skew-730d: " << ends
+                << " stretch ends, each a sign change of the surface's g within 1e-11"
+                << found.str());
+    }
+
+    TEST_CASE("each of the market's quotes, repriced from its fitted surface")
+    {
+        constexpr double tolerance = 0.02;
+        const SviSurface surface = fitted_surface();
+        const QuotedMarket& market = market_file().market;
+        std::vector<double> worst(market_expiries().size(), 0.0);
+        std::vector<double> worst_at(market_expiries().size(), 0.0);
+        std::size_t repriced = 0;
+        for (const auto& quote : market_file().quotes) {
+            const int days = quote.at("expiry_days").get<int>();
+            std::size_t i = 0;
+            while (market_expiries()[i].days != days) {
+                ++i;
+            }
+            const touchstone::EuropeanVanilla option{quote.at("strike").get<double>(),
+                                                     quote.at("expiry_years").get<double>(),
+                                                     option_type(quote)};
+            const double ours = touchstone::price(option, market, surface);
+            const double difference = std::abs(ours - quote.at("price").get<double>());
+            CAPTURE(days);
+            CAPTURE(option.strike);
+            CHECK(difference <= tolerance);
+            if (difference > worst[i]) {
+                worst[i] = difference;
+                worst_at[i] = option.strike;
+            }
+            ++repriced;
+        }
+        CHECK(repriced == 81);
+        std::ostringstream where;
+        for (std::size_t i = 0; i < worst_at.size(); ++i) {
+            where << (i == 0 ? "" : ", ") << worst_at[i];
+        }
+        MESSAGE("each quote repriced from the fitted surface, worst by expiry: "
+                << by_expiry(worst) << "; against " << tolerance << "; at strikes " << where.str());
+    }
+
+    TEST_CASE("a price from the surface: at a slice's expiry, and put-call parity")
+    {
+        // At each fitted slice's expiry and the market's strikes there, the price is
+        // the closed form's at the slice's own volatility, to the bit.
+        const SviSurface surface = fitted_surface();
+        const QuotedMarket& market = market_file().market;
+        std::size_t compared = 0;
+        for (std::size_t i = 0; i < surface.slices.size(); ++i) {
+            const SviSlice& slice = surface.slices[i];
+            const double f = touchstone::forward(market, slice.expiry_years);
+            for (const double strike : market_expiries()[i].strikes) {
+                for (const OptionType type : {OptionType::Call, OptionType::Put}) {
+                    const touchstone::EuropeanVanilla option{strike, slice.expiry_years, type};
+                    const double v =
+                        touchstone::vol(slice, touchstone::log_strike_over_forward(strike, f));
+                    CHECK(touchstone::price(option, market, surface)
+                          == touchstone::price(option, market.at(v)));
+                    ++compared;
+                }
+            }
+        }
+        CHECK(compared == 162);
+
+        // Between expiries, a call less a put at one strike is the forward less the
+        // strike, discounted, whatever the volatility: both read the same one.
+        constexpr double tolerance = 1e-12;
+        double worst = 0.0;
+        for (const double strike : {80.0, 100.0, 130.0}) {
+            for (const double t : {0.3, 0.75, 1.5}) {
+                const touchstone::EuropeanVanilla call{strike, t, OptionType::Call};
+                const touchstone::EuropeanVanilla put{strike, t, OptionType::Put};
+                const touchstone::ClosedFormQuote quote(call, market);
+                const double error = scaled_error(
+                    touchstone::price(call, market, surface) - touchstone::price(put, market, surface),
+                    quote.discounted_spot() - quote.discounted_strike());
+                CAPTURE(strike);
+                CAPTURE(t);
+                CHECK(error <= tolerance);
+                worst = std::max(worst, error);
+            }
+        }
+        MESSAGE(compared << " prices at a slice's expiry equal to the closed form's at the "
+                            "slice's volatility; put-call parity between expiries: worst "
+                         << worst << " against " << tolerance);
+    }
+}
+
+TEST_SUITE("svi-calendar")
+{
+    TEST_CASE("the calendar scan's known answers at the defaults")
+    {
+        Worst worst;
+        std::ostringstream gaps;
+        gaps << std::setprecision(12);
+        REQUIRE(known_calendars().size() == calendar_surfaces().size());
+        for (std::size_t i = 0; i < known_calendars().size(); ++i) {
+            const Surface& s = calendar_surfaces()[i];
+            const KnownCalendar& expected = known_calendars()[i];
+            REQUIRE(s.label == expected.label);
+            CAPTURE(s.label);
+            const CalendarTestReport got = touchstone::calendar_test(s.surface);
+            CHECK(got.scanned.lower == -2.5);
+            CHECK(got.scanned.upper == 2.5);
+            CHECK(got.scanned.points == 2001);
+            worst.observe(check_calendar(s.surface, got, expected),
+                          Where{s.label, static_cast<double>(got.pairs.size()), "pairs"});
+            gaps << "\n    " << s.label << ": " << to_string(got.verdict) << "; least gap";
+            for (const CalendarPair& pair : got.pairs) {
+                gaps << ' ' << pair.least_gap << " at k " << pair.least_gap_at << ';';
+            }
+        }
+        MESSAGE(report("the calendar scan's least gaps and stretch ends against the known "
+                       "answers",
+                       worst, known_answer_tolerance)
+                << gaps.str());
+    }
+
+    TEST_CASE("a clean pair, then a crossing one: the report puts the stretch in the second")
+    {
+        const SviSurface surface = clean_then_crossing();
+        const CalendarTestReport got = touchstone::calendar_test(surface);
+        REQUIRE(got.pairs.size() == 2);
+        check_known(got.pairs[0].least_gap, 0.024387714750);
+        CHECK(std::abs(got.pairs[0].least_gap_at - 0.015) <= 1e-12);
+        CHECK(got.pairs[0].negative_stretches.empty());
+        CHECK_FALSE(got.pairs[0].later_left_wing_flatter);
+        CHECK_FALSE(got.pairs[0].later_right_wing_flatter);
+        const KnownCalendar& crossing = known_calendars()[2];
+        REQUIRE(crossing.label == "crosses near the money");
+        const KnownPair& known = crossing.pairs.front();
+        REQUIRE(got.pairs[1].negative_stretches.size() == 1);
+        check_known(got.pairs[1].negative_stretches[0].lower, known.stretches[0].lower);
+        check_known(got.pairs[1].negative_stretches[0].upper, known.stretches[0].upper);
+        CHECK(to_string(got.verdict) == to_string(CalendarVerdict::SlicesCross));
+    }
+
+    TEST_CASE("crossing slices have equal wings, and the flatter wings are strictly less")
+    {
+        // "Flatter" is strictly less: equal wings are not flatter.
+        const CalendarTestReport equal = touchstone::calendar_test(calendar_surfaces()[2].surface);
+        const CalendarPair& pair = equal.pairs.front();
+        CHECK(pair.earlier_left_wing_slope == pair.later_left_wing_slope);
+        CHECK(pair.earlier_right_wing_slope == pair.later_right_wing_slope);
+        CHECK(check_known(pair.later_left_wing_slope, 0.13) <= known_answer_tolerance);
+        CHECK(check_known(pair.later_right_wing_slope, 0.07) <= known_answer_tolerance);
+        CHECK_FALSE(pair.later_left_wing_flatter);
+        CHECK_FALSE(pair.later_right_wing_flatter);
+
+        // The first b below the later slice's at which both its wings are less is
+        // flatter on both sides.
+        SviSlice gentler = crosses_later;
+        int steps = 0;
+        while (touchstone::detail::svi_left_wing_slope(gentler.b, gentler.rho)
+                   >= pair.earlier_left_wing_slope
+               || touchstone::detail::svi_right_wing_slope(gentler.b, gentler.rho)
+                      >= pair.earlier_right_wing_slope) {
+            gentler.b = std::nextafter(gentler.b, 0.0);
+            REQUIRE(++steps < 10);
+        }
+        const CalendarTestReport less =
+            touchstone::calendar_test(half_and_one(crosses_earlier, gentler));
+        CHECK(less.pairs.front().later_left_wing_flatter);
+        CHECK(less.pairs.front().later_right_wing_flatter);
+        CHECK(to_string(less.verdict) == to_string(CalendarVerdict::LaterWingFlatter));
+
+        // The wing slopes as stated for the two pairs built with flatter wings.
+        const CalendarPair both = touchstone::calendar_test(calendar_surfaces()[3].surface).pairs[0];
+        CHECK(check_known(both.later_left_wing_slope, 0.04) <= known_answer_tolerance);
+        CHECK(check_known(both.earlier_left_wing_slope, 0.05) <= known_answer_tolerance);
+        const CalendarPair right = touchstone::calendar_test(calendar_surfaces()[5].surface).pairs[0];
+        CHECK(check_known(right.later_right_wing_slope, 0.05) <= known_answer_tolerance);
+        CHECK(check_known(right.earlier_right_wing_slope, 0.15) <= known_answer_tolerance);
+        CHECK(check_known(right.later_left_wing_slope, 0.15) <= known_answer_tolerance);
+        CHECK(check_known(right.earlier_left_wing_slope, 0.05) <= known_answer_tolerance);
+    }
+
+    TEST_CASE("the sign of each gap against the sign of a calendar spread of closed-form prices")
+    {
+        // At every scanned k of every neighbouring pair, at the defaults: the later
+        // slice's out-of-the-money price over S e^{−qT}, less the earlier's, has
+        // the sign of the gap in total variance. A gap within 1e-9 of the larger
+        // total variance has no sign the prices can confirm, and is left out.
+        constexpr double within_rounding = 1e-9;
+        const touchstone::ScanSettings scan{};
+        std::size_t pairs = 0;
+        std::size_t compared = 0;
+        std::size_t left_out = 0;
+        std::vector<std::string> disagreements;
+        std::ostringstream counts;
+        for (const Surface& s : calendar_surfaces()) {
+            const CalendarTestReport report = touchstone::calendar_test(s.surface);
+            std::size_t surface_compared = 0;
+            std::size_t surface_left_out = 0;
+            std::size_t below_zero = 0;
+            for (std::size_t p = 0; p < report.pairs.size(); ++p) {
+                const SviSlice& earlier = s.surface.slices[p];
+                const SviSlice& later = s.surface.slices[p + 1];
+                bool spread_below_zero = false;
+                for (std::size_t i = 0; i < scan.points; ++i) {
+                    const double k = touchstone::detail::scan_point(scan, i);
+                    const double before = w_of(earlier, k);
+                    const double after = w_of(later, k);
+                    const double gap = after - before;
+                    if (std::abs(gap) <= within_rounding * std::max(before, after)) {
+                        ++surface_left_out;
+                        continue;
+                    }
+                    ++surface_compared;
+                    const double spread = scaled_out_of_the_money_price(later, k)
+                                          - scaled_out_of_the_money_price(earlier, k);
+                    if (spread < 0.0) {
+                        spread_below_zero = true;
+                        ++below_zero;
+                    }
+                    if ((gap < 0.0) != (spread < 0.0) || (gap > 0.0) != (spread > 0.0)) {
+                        std::ostringstream where;
+                        where << std::setprecision(17) << s.label << " pair " << p << " k=" << k
+                              << " gap=" << gap << " spread=" << spread;
+                        disagreements.push_back(where.str());
+                    }
+                }
+                // The report finds the slices cross exactly where the prices do.
+                CAPTURE(s.label);
+                CAPTURE(p);
+                CHECK(report.pairs[p].negative_stretches.empty() == !spread_below_zero);
+                ++pairs;
+            }
+            counts << "\n    " << s.label << ": " << surface_compared << " compared, "
+                   << surface_left_out << " left out, " << below_zero
+                   << " with a spread below zero; " << to_string(report.verdict);
+            compared += surface_compared;
+            left_out += surface_left_out;
+        }
+        for (const std::string& d : disagreements) {
+            MESSAGE("disagrees: " << d);
+        }
+        MESSAGE("sign of the gap against the calendar spread of prices: " << disagreements.size()
+                << " differ, of " << compared << " points compared on " << pairs
+                << " pairs; " << left_out
+                << " left out, where the gap is within 1e-9 of the larger total variance"
+                << counts.str());
+        CHECK(disagreements.empty());
+        CHECK(pairs == 11);
+        CHECK(compared + left_out == pairs * scan.points);
+    }
+}
+
+TEST_SUITE("svi-surface-limits")
+{
+    TEST_CASE("every refusal of the surface, at its boundary, by every entry point")
+    {
+        const SviSlice early = moved_to(ordinary, 0.5);
+        const SviSlice late = moved_to(ordinary, 1.0);
+        SviSlice refused_slice = late;
+        refused_slice.b = -smallest;
+
+        const auto accepted = [&](const SviSurface& surface) {
+            CHECK_NOTHROW(touchstone::require_valid(surface));
+            CHECK_NOTHROW(touchstone::calendar_test(surface, {-2.5, 2.5, 11}));
+        };
+        const auto refused = [&](const SviSurface& surface, const char* reason) {
+            CAPTURE(reason);
+            const doctest::Contains says(reason);
+            const double t = 0.5;
+            CHECK_THROWS_WITH_AS(touchstone::require_valid(surface), says, std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::total_variance(surface, 0.0, t), says,
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::vol(surface, 0.0, t), says, std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::butterfly(surface, 0.0, t), says,
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::butterfly_test(surface, t), says,
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::calendar_test(surface), says, std::invalid_argument);
+            CHECK_THROWS_WITH_AS(
+                touchstone::price({100.0, t, OptionType::Call}, market_file().market, surface), says,
+                std::invalid_argument);
+        };
+
+        refused(SviSurface{}, "at least one slice");
+        accepted(SviSurface{{early}});
+        accepted(SviSurface{{early, late}});
+        accepted(SviSurface{{early, moved_to(ordinary, std::nextafter(0.5, 1.0))}});
+        refused(SviSurface{{early, early}}, "strictly ascending, and slice 1's, 0.5, is not above "
+                                            "slice 0's, 0.5");
+        refused(SviSurface{{late, early}}, "strictly ascending");
+        refused(SviSurface{{early, late, moved_to(ordinary, 0.75)}},
+                "slice 2's, 0.75, is not above slice 1's, 1");
+        // A slice refused, named by its place, with its own reason.
+        refused(SviSurface{{early, refused_slice}}, "slice 1 is refused: svi: b must be at least zero");
+        refused(SviSurface{{refused_slice}}, "slice 0 is refused");
+    }
+
+    TEST_CASE("every refusal of an expiry, at its boundary")
+    {
+        const SviSurface surface{{moved_to(ordinary, 0.5), moved_to(reference("skew-182d").slice, 1.0)}};
+        const auto accepted = [&](double t) {
+            CAPTURE(t);
+            CHECK_NOTHROW(touchstone::total_variance(surface, 0.0, t));
+            CHECK_NOTHROW(touchstone::vol(surface, 0.0, t));
+            CHECK_NOTHROW(touchstone::butterfly(surface, 0.0, t));
+            CHECK_NOTHROW(touchstone::butterfly_test(surface, t, {-2.5, 2.5, 11}));
+            CHECK_NOTHROW(
+                touchstone::price({100.0, t, OptionType::Put}, market_file().market, surface));
+        };
+        const auto refused = [&](const SviSurface& on, double t, const char* reason) {
+            CAPTURE(t);
+            CAPTURE(reason);
+            const doctest::Contains says(reason);
+            CHECK_THROWS_WITH_AS(touchstone::total_variance(on, 0.0, t), says,
+                                 std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::vol(on, 0.0, t), says, std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::butterfly(on, 0.0, t), says, std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::butterfly_test(on, t), says, std::invalid_argument);
+        };
+        const char* outside = "is outside the surface, whose expiries run from 0.5 to 1";
+        for (const double t : {0.5, std::nextafter(0.5, 1.0), 0.75, std::nextafter(1.0, 0.0), 1.0}) {
+            accepted(t);
+        }
+        refused(surface, std::nextafter(0.5, 0.0), outside);
+        refused(surface, std::nextafter(1.0, 2.0), outside);
+        refused(surface, 0.0, outside);
+        refused(surface, infinity, "expiry_years must be finite");
+        refused(surface, -infinity, "expiry_years must be finite");
+        refused(surface, std::nan(""), "expiry_years must be finite");
+
+        // A surface of one slice covers that one expiry.
+        const SviSurface one{{moved_to(ordinary, 0.5)}};
+        CHECK(touchstone::vol(one, 0.0, 0.5) == touchstone::vol(one.slices.front(), 0.0));
+        const char* only = "whose expiries run from 0.5 to 0.5";
+        refused(one, std::nextafter(0.5, 0.0), only);
+        refused(one, std::nextafter(0.5, 1.0), only);
+
+        // The price's refusals are its pieces': the surface's for the expiry, the
+        // forward's for a negative one, log_strike_over_forward's for the strike.
+        const QuotedMarket& market = market_file().market;
+        const auto price_refused = [&](touchstone::EuropeanVanilla option, const char* reason) {
+            CAPTURE(reason);
+            CHECK_THROWS_WITH_AS(touchstone::price(option, market, surface),
+                                 doctest::Contains(reason), std::invalid_argument);
+        };
+        price_refused({100.0, 1.5, OptionType::Call}, outside);
+        price_refused({100.0, -0.5, OptionType::Call}, "expiry_years must be finite and non-negative");
+        price_refused({0.0, 0.75, OptionType::Call}, "strike must be finite and above zero");
+        // And the closed form's for a volatility too large for it: sqrt(1e300) over
+        // sqrt(1e-10) is 1e155, whose half-variance times the expiry overflows.
+        const SviSurface huge{{{1e300, 0.1, 0.0, 0.0, 0.1, 1e-10}}};
+        CHECK_THROWS_WITH_AS(touchstone::price({100.0, 1e-10, OptionType::Call}, market, huge),
+                             doctest::Contains("touchstone: half the variance"),
+                             std::invalid_argument);
+
+        // And the slices' own refusals of k, at a slice and between two.
+        for (const double t : {0.5, 0.75}) {
+            CHECK_THROWS_WITH_AS(touchstone::total_variance(surface, infinity, t),
+                                 doctest::Contains("svi: k must be finite"), std::invalid_argument);
+            CHECK_THROWS_WITH_AS(touchstone::butterfly(surface, std::nan(""), t),
+                                 doctest::Contains("svi: k must be finite"), std::invalid_argument);
+        }
+    }
+
+    TEST_CASE("where the join meets an infinity, and where its weight rounds to zero")
+    {
+        // Each slice's slope at k = 0 is an infinity: +inf for the first, whose
+        // vertex is far to the left, and -inf for the second, far to the right.
+        // Each slice's value there is +inf.
+        const SviSlice up{0.0, largest, 0.9, -1e300, 1e-10, 1.0};
+        const SviSlice down{0.0, largest, -0.9, 1e300, 1e-10, 2.0};
+        REQUIRE(touchstone::total_variance(up, 0.0).slope == infinity);
+        REQUIRE(touchstone::total_variance(down, 0.0).slope == -infinity);
+        REQUIRE(touchstone::total_variance(up, 0.0).value == infinity);
+        REQUIRE(touchstone::total_variance(down, 0.0).value == infinity);
+
+        // At a slice's expiry, the slice's own infinities.
+        const SviSurface opposite{{up, down}};
+        CHECK(touchstone::total_variance(opposite, 0.0, 1.0).slope == infinity);
+        CHECK(touchstone::total_variance(opposite, 0.0, 2.0).slope == -infinity);
+        // Between, two infinities of the same sign join to it, and of opposite
+        // signs are refused: their line has no sign.
+        CHECK_THROWS_WITH_AS(touchstone::total_variance(opposite, 0.0, 1.5),
+                             doctest::Contains("slopes cannot be joined here"),
+                             std::invalid_argument);
+        CHECK_THROWS_WITH_AS(touchstone::butterfly_test(opposite, 1.5),
+                             doctest::Contains("cannot be joined here"), std::invalid_argument);
+        const SviSurface same{{up, moved_to(up, 2.0)}};
+        const TotalVariance joined = touchstone::total_variance(same, 0.0, 1.5);
+        CHECK(joined.value == infinity);
+        CHECK(joined.slope == infinity);
+        CHECK(std::isinf(touchstone::vol(same, 0.0, 1.5)));
+
+        // From an expiry of 1 to the largest double, the expiry one ulp above 1 has
+        // a weight that rounds to zero. The line is then the earlier slice's own
+        // numbers where the later's are finite, and refused where the later's
+        // value is +inf, since zero times an infinity has no value.
+        const SviSlice level{largest, 1.0, 0.0, 0.0, 1.0, largest};
+        const SviSurface far{{moved_to(ordinary, 1.0), level}};
+        const double t = std::nextafter(1.0, 2.0);
+        REQUIRE(touchstone::detail::svi_join_weight(t, 1.0, largest) == 0.0);
+        const TotalVariance near = touchstone::total_variance(far, 0.0, t);
+        const TotalVariance own = touchstone::total_variance(ordinary, 0.0);
+        CHECK(near.value == own.value);
+        CHECK(near.slope == own.slope);
+        CHECK(near.curvature == own.curvature);
+        REQUIRE(std::isinf(touchstone::total_variance(level, 1e300).value));
+        CHECK_THROWS_WITH_AS(touchstone::total_variance(far, 1e300, t),
+                             doctest::Contains("total variances cannot be joined here"),
+                             std::invalid_argument);
+
+        // The weight is formed for any two expiries a surface accepts: at the
+        // smallest doubles, half way between two is a weight of a half exactly.
+        const SviSurface tiny{{moved_to(ordinary, smallest), moved_to(ordinary, 3.0 * smallest)}};
+        REQUIRE(touchstone::detail::svi_join_weight(2.0 * smallest, smallest, 3.0 * smallest) == 0.5);
+        CHECK(touchstone::total_variance(tiny, 0.3, 2.0 * smallest).value
+              == touchstone::total_variance(ordinary, 0.3).value);
+    }
+
+    TEST_CASE("a gap that cannot be compared is refused")
+    {
+        // The later slice's total variance overflows a double at the range's ends,
+        // where b k is beyond the largest double, and not at its vertex.
+        const SviSlice overflowing{0.5 * largest, 1e308, 0.0, 0.0, 1e-300, 1.0};
+        REQUIRE(std::isfinite(touchstone::total_variance(overflowing, 0.0).value));
+        REQUIRE(std::isinf(touchstone::total_variance(overflowing, 2.5).value));
+        const SviSurface surface{{moved_to(ordinary, 0.5), overflowing}};
+        CHECK_THROWS_WITH_AS(touchstone::calendar_test(surface),
+                             doctest::Contains("so the gap cannot be formed"),
+                             std::invalid_argument);
+        CHECK_NOTHROW(touchstone::calendar_test(surface, {-1e-3, 1e-3, 11}));
+    }
+
+    TEST_CASE("the calendar scan refuses the settings the butterfly scan refuses, for the same reason")
+    {
+        // Every corner of the settings' domain, each through the one require_valid:
+        // what it refuses, both tests refuse with its words, and what it accepts
+        // both accept.
+        const SviSurface surface = reference_surface();
+        const double t = between(surface, 1, 0.5);
+        const std::vector<double> ends{-infinity, -largest / 2.0, -2.5, 0.0, 1.0, 2.5,
+                                       std::nextafter(largest / 2.0, largest), infinity,
+                                       std::nan("")};
+        std::size_t accepted = 0;
+        std::size_t refused = 0;
+        for (const double lower : ends) {
+            for (const double upper : ends) {
+                for (const std::size_t points : {std::size_t{0}, std::size_t{1}, std::size_t{2}, std::size_t{3}}) {
+                    const touchstone::ScanSettings s{lower, upper, points};
+                    std::string reason;
+                    try {
+                        touchstone::require_valid(s);
+                    } catch (const std::invalid_argument& error) {
+                        reason = error.what();
+                    }
+                    CAPTURE(lower);
+                    CAPTURE(upper);
+                    CAPTURE(points);
+                    if (reason.empty()) {
+                        CHECK_NOTHROW(touchstone::calendar_test(surface, s));
+                        CHECK_NOTHROW(touchstone::butterfly_test(surface, t, s));
+                        ++accepted;
+                    } else {
+                        const doctest::Contains says(reason.c_str());
+                        CHECK_THROWS_WITH_AS(touchstone::calendar_test(surface, s), says,
+                                             std::invalid_argument);
+                        CHECK_THROWS_WITH_AS(touchstone::butterfly_test(surface, t, s), says,
+                                             std::invalid_argument);
+                        ++refused;
+                    }
+                }
+            }
+        }
+        MESSAGE("scan settings through the one require_valid: " << accepted << " accepted and "
+                                                                << refused << " refused by both tests");
+        CHECK(accepted > 0);
+        CHECK(refused > 0);
+    }
+
+    TEST_CASE("the defaults are the headers'")
+    {
+        const touchstone::ScanSettings defaults{};
+        CHECK(defaults.lower == -2.5);
+        CHECK(defaults.upper == 2.5);
+        CHECK(defaults.points == 2001);
+        CHECK(to_string(CalendarTestReport{}.verdict) == to_string(CalendarVerdict::NoneFound));
+
+        // Each test's settings default to those.
+        const SviSurface surface = reference_surface();
+        const double t = between(surface, 0, 0.5);
+        const ButterflyTestReport butterfly = touchstone::butterfly_test(surface, t);
+        CHECK(butterfly.scanned.lower == defaults.lower);
+        CHECK(butterfly.scanned.upper == defaults.upper);
+        CHECK(butterfly.scanned.points == defaults.points);
+        CHECK(butterfly.least_g == touchstone::butterfly_test(surface, t, defaults).least_g);
+        const CalendarTestReport calendar = touchstone::calendar_test(surface);
+        CHECK(calendar.scanned.lower == defaults.lower);
+        CHECK(calendar.scanned.upper == defaults.upper);
+        CHECK(calendar.scanned.points == defaults.points);
+        CHECK(calendar.pairs.front().least_gap
+              == touchstone::calendar_test(surface, defaults).pairs.front().least_gap);
+    }
+
+    TEST_CASE("nothing a surface accepts produces a NaN")
+    {
+        // Every two shapes, from ordinary to the edges of a double, at every two
+        // expiries from the smallest double to the largest, in either order; each
+        // at the slices' expiries, next to them, between them and outside them,
+        // and at k across a double's range. Every answer is a refusal or a number.
+        const std::vector<SviSlice> shapes{
+            ordinary,
+            reference("skew-91d").slice,
+            reference("vogt").slice,
+            reference("fails-near-the-money").slice,
+            rounds_to_zero,
+            {0.04, 0.0, 0.0, 0.0, 0.1, 1.0},                  // flat
+            {0.04, 0.1, -0.5, 0.0, smallest, 1.0},            // the narrowest vertex
+            {largest, 1.0, 0.0, 0.0, 1.0, 1.0},               // the highest level
+            {0.0, largest, 0.9, -1e300, 1e-10, 1.0},          // a slope of +inf at k = 0
+            {0.0, largest, -0.9, 1e300, 1e-10, 1.0},          // a slope of -inf at k = 0
+            {0.5 * largest, 1e308, 0.0, 0.0, 1e-300, 1.0},    // a value of +inf at k = 2.5
+            {1e-300, 1e-300, 0.5, 1.0, 1e300, 1.0},           // the widest vertex
+        };
+        const std::vector<double> expiries{smallest, 1e-300, 0.25, 1.0, 1e300, largest};
+        const std::vector<double> ks{-largest, -1e300, -1e154, -2.5, -1e-300, 0.0, 1e-300,
+                                     1.0, 2.5, 1e154, 1e300, largest};
+        const touchstone::ScanSettings few{-2.5, 2.5, 11};
+
+        std::uint64_t surfaces_accepted = 0;
+        std::uint64_t surfaces_refused = 0;
+        std::uint64_t points = 0;
+        std::uint64_t points_refused = 0;
+        std::uint64_t butterflies_refused = 0;
+        std::uint64_t scans = 0;
+        std::uint64_t scans_refused = 0;
+        std::uint64_t calendars = 0;
+        std::uint64_t calendars_refused = 0;
+        std::uint64_t broken = 0;
+        std::string first_broken;
+        const auto fail = [&](const std::string& what) {
+            if (broken++ == 0) {
+                first_broken = what;
+            }
+        };
+        const auto stretches_sound = [](const std::vector<NegativeStretch>& stretches,
+                                        double least, const touchstone::ScanSettings& range) {
+            if ((least < 0.0) == stretches.empty()) {
+                return false;
+            }
+            for (const NegativeStretch& stretch : stretches) {
+                if (!(range.lower <= stretch.lower && stretch.lower <= stretch.upper
+                      && stretch.upper <= range.upper)) {
+                    return false;
+                }
+            }
+            return true;
+        };
+
+        for (const SviSlice& first : shapes) {
+            for (const SviSlice& second : shapes) {
+                for (const double t1 : expiries) {
+                    for (const double t2 : expiries) {
+                        const SviSurface surface{{moved_to(first, t1), moved_to(second, t2)}};
+                        try {
+                            touchstone::require_valid(surface);
+                        } catch (const std::invalid_argument&) {
+                            ++surfaces_refused;
+                            continue;
+                        }
+                        ++surfaces_accepted;
+                        std::ostringstream which;
+                        which << std::setprecision(17) << "a=" << first.a << ", " << second.a
+                              << " b=" << first.b << ", " << second.b << " T=" << t1 << ", "
+                              << t2;
+
+                        for (const double t : {t1, std::nextafter(t1, t2), t1 + 0.5 * (t2 - t1),
+                                               std::nextafter(t2, t1), t2,
+                                               std::nextafter(t1, 0.0), std::nextafter(t2, infinity)}) {
+                            for (const double k : ks) {
+                                TotalVariance at{};
+                                try {
+                                    at = touchstone::total_variance(surface, k, t);
+                                } catch (const std::invalid_argument&) {
+                                    ++points_refused;
+                                    continue;
+                                }
+                                ++points;
+                                if (std::isnan(at.value) || std::isnan(at.slope)
+                                    || std::isnan(at.curvature) || at.value < 0.0
+                                    || at.curvature < 0.0) {
+                                    fail("a NaN or a number below zero from total_variance at "
+                                         + which.str());
+                                }
+                                if (!(touchstone::vol(surface, k, t) >= 0.0)) {
+                                    fail("a NaN volatility at " + which.str());
+                                }
+                                try {
+                                    const touchstone::Butterfly b = touchstone::butterfly(surface, k, t);
+                                    if (!std::isfinite(b.g) || std::isnan(b.density)) {
+                                        fail("a g that is not finite at " + which.str());
+                                    }
+                                } catch (const std::invalid_argument&) {
+                                    ++butterflies_refused;
+                                }
+                            }
+                            try {
+                                const ButterflyTestReport r = touchstone::butterfly_test(surface, t, few);
+                                ++scans;
+                                if (!std::isfinite(r.least_g) || std::isnan(r.least_g_at)
+                                    || std::isnan(r.left_wing_slope) || std::isnan(r.right_wing_slope)
+                                    || !stretches_sound(r.negative_stretches, r.least_g, few)) {
+                                    fail("an unsound butterfly report at " + which.str());
+                                }
+                            } catch (const std::invalid_argument&) {
+                                ++scans_refused;
+                            }
+                        }
+                        try {
+                            const CalendarTestReport r = touchstone::calendar_test(surface, few);
+                            ++calendars;
+                            for (const CalendarPair& pair : r.pairs) {
+                                if (!std::isfinite(pair.least_gap) || std::isnan(pair.least_gap_at)
+                                    || std::isnan(pair.earlier_left_wing_slope)
+                                    || std::isnan(pair.later_right_wing_slope)
+                                    || !stretches_sound(pair.negative_stretches, pair.least_gap, few)) {
+                                    fail("an unsound calendar report at " + which.str());
+                                }
+                            }
+                        } catch (const std::invalid_argument&) {
+                            ++calendars_refused;
+                        }
+                    }
+                }
+            }
+        }
+        MESSAGE("surface sweep: " << surfaces_accepted << " surfaces accepted, " << surfaces_refused
+                << " refused; " << points << " points valued, " << points_refused
+                << " refused; " << butterflies_refused << " butterflies refused; " << scans
+                << " butterfly scans, " << scans_refused << " refused; " << calendars
+                << " calendar scans, " << calendars_refused << " refused");
+        if (broken > 0) {
+            MESSAGE(broken << " broken, the first: " << first_broken);
+        }
+        CHECK(broken == 0);
+        CHECK(surfaces_accepted > 1000);
+        CHECK(surfaces_refused > 0);
+        CHECK(points_refused > 0);
+        CHECK(butterflies_refused > 0);
+        CHECK(scans_refused > 0);
+        CHECK(calendars_refused > 0);
     }
 }

@@ -59,7 +59,8 @@ target_compile_definitions(touchstone_tests
 foreach(suite IN ITEMS normal rng closed-form parity limits monte-carlo euler
                        associations tridiagonal pde implied-vol implied-vol-safeguarded
                        bump-greeks american three-way contract paths
-                       svi svi-butterfly svi-limits minimise svi-fit)
+                       svi svi-butterfly svi-limits minimise svi-fit
+                       svi-surface svi-calendar svi-surface-limits)
     add_test(NAME ts_${suite}
              COMMAND touchstone_tests --test-suite=${suite} --success=false)
 endforeach()
