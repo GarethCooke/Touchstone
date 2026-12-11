@@ -21,6 +21,7 @@ add_executable(touchstone_tests
     test_american.cpp
     test_three_way.cpp
     test_svi.cpp
+    test_minimise.cpp
     american_file.cpp)
 
 target_link_libraries(touchstone_tests
@@ -57,7 +58,7 @@ target_compile_definitions(touchstone_tests
 foreach(suite IN ITEMS normal rng closed-form parity limits monte-carlo euler
                        associations tridiagonal pde implied-vol implied-vol-safeguarded
                        bump-greeks american three-way contract paths
-                       svi svi-butterfly svi-limits)
+                       svi svi-butterfly svi-limits minimise)
     add_test(NAME ts_${suite}
              COMMAND touchstone_tests --test-suite=${suite} --success=false)
 endforeach()

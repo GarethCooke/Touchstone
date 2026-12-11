@@ -106,6 +106,7 @@ set(TOUCHSTONE_HEADERS
     bump_greeks.hpp
     contract.hpp
     implied_vol.hpp
+    minimise.hpp
     monte_carlo.hpp
     normal.hpp
     paths.hpp
