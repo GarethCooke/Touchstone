@@ -446,8 +446,11 @@ SviFit to_fit(const Inner& inner, double m, double sigma, double expiry_years,
     fit.slice = SviSlice{a, 0.0, 0.0, m, sigma, expiry_years};
     if (c > 0.0) {
         fit.slice.b = c / sigma;
-        fit.slice.rho = std::clamp(d / c, -settings.max_abs_rho, settings.max_abs_rho);
         on.rho = (inner.face.active & ((1u << rho_upper) | (1u << rho_lower))) != 0u;
+        // On a rho line `d / c` is the limit only to a rounding, which can fall
+        // on either side of it; the slice carries the limit itself.
+        fit.slice.rho = on.rho ? std::copysign(settings.max_abs_rho, d)
+                               : std::clamp(d / c, -settings.max_abs_rho, settings.max_abs_rho);
     } else {
         on.flat = true;
     }
