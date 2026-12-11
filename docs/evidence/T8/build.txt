@@ -1,0 +1,104 @@
+# T8 · build
+
+This machine: Windows 11 Pro. Each build below is a fresh one: a new build directory, configured
+and built from nothing at feb3b16, the review's closure. The evidence pack's own commit changes
+no code. Build type RelWithDebInfo, generator Ninja. Warnings are errors in both, as
+CMakeLists.txt has them, except the two kinds noted for clang.
+
+## 1. g++ 15.2.0 (MinGW-Builds)
+
+  cmake -S . -B build-t8b2-final-gcc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        -DCMAKE_CXX_COMPILER=g++
+  cmake --build build-t8b2-final-gcc
+
+  [60/60] Linking CXX executable tests\touchstone_tests.exe
+  warnings: 0
+  exit 0
+
+The library, its header self-check (svi_surface.hpp and detail/svi_scan.hpp among the headers
+each compiled alone), the tests and the timing bench: 60 steps.
+
+The first commit of this batch, c48fd30, carries the library without the new tests, and was
+built alone with g++ in its own worktree: it builds, and the older SVI and minimise suites pass
+(56 cases, 3,341 assertions).
+
+## 2. clang++ 22.1.7
+
+  cmake -S . -B build-t8b2-final-clang -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        -DCMAKE_CXX_COMPILER=clang++
+        "-DCMAKE_CXX_FLAGS=--target=x86_64-w64-mingw32 -Wno-error=c2y-extensions -Wno-error=#warnings"
+        -DCMAKE_EXE_LINKER_FLAGS=-pthread
+  cmake --build build-t8b2-final-clang
+
+  [60/60] Linking CXX executable tests\touchstone_tests.exe
+  exit 0
+
+The two -Wno-error flags are this machine's, as at T7 and batch 1: clang 22 against MinGW's
+libstdc++ warns on <ciso646> (-W#warnings), and on doctest's __COUNTER__ (-Wc2y-extensions).
+Neither is in the library's own code: 0 warnings name src/ or include/. CI's clang 18 has
+neither and builds with every warning an error.
+
+Warnings by file and kind:
+
+  C:\ProgramData\mingw64\mingw64\lib\gcc\x86_64-w64-mingw32\15.2.0\include\c++\ciso646 -W#warnings           20
+  tests/test_american.cpp                                                      -Wc2y-extensions      41
+  tests/test_associations.cpp                                                  -Wc2y-extensions      15
+  tests/test_bump_greeks.cpp                                                   -Wc2y-extensions      19
+  tests/test_closed_form.cpp                                                   -Wc2y-extensions      30
+  tests/test_contract.cpp                                                      -Wc2y-extensions      16
+  tests/test_euler.cpp                                                         -Wc2y-extensions      18
+  tests/test_implied_vol.cpp                                                   -Wc2y-extensions      57
+  tests/test_limits.cpp                                                        -Wc2y-extensions      86
+  tests/test_minimise.cpp                                                      -Wc2y-extensions      38
+  tests/test_monte_carlo.cpp                                                   -Wc2y-extensions      86
+  tests/test_normal.cpp                                                        -Wc2y-extensions      21
+  tests/test_parity.cpp                                                        -Wc2y-extensions      17
+  tests/test_paths.cpp                                                         -Wc2y-extensions      63
+  tests/test_pde.cpp                                                           -Wc2y-extensions      69
+  tests/test_rng.cpp                                                           -Wc2y-extensions      69
+  tests/test_svi.cpp                                                           -Wc2y-extensions     351
+  tests/test_three_way.cpp                                                     -Wc2y-extensions      19
+  tests/test_tridiagonal.cpp                                                   -Wc2y-extensions      39
+  tests\greek_fields.hpp                                                       -Wc2y-extensions      36
+
+## 3. WebAssembly
+
+Emscripten 6.0.13, `CMAKE_GENERATOR=Ninja wasm/build.sh`, at feb3b16:
+
+                               .wasm      .mjs     total gzip -9 total
+  catching on (shipped)       185674     29191    214865         69556
+  catching off                143402     29794    173196         60540
+  budget                                          500000
+
+  SHA-256:
+    touchstone.wasm  69a33646165fbf5acbc5e09d844f8923143fff1b5ccd774c9ee02cbdad85a001
+    touchstone.mjs   ea0ea6d18246b7e67978adb6da5d155f17ea333ae459153435c7136ffd263415
+
+The brief gives main's artifact as 214,865 bytes, and the two digests are main's as T7's
+build.txt records them: the artifact is byte-identical to main's. The binding gains nothing, and the
+linker keeps nothing of the surface. Smoke test (node v24.13.1, `node --test
+wasm/smoke.test.mjs`): 24 tests, 24 pass.
+
+## 4. CI
+
+https://github.com/GarethCooke/Touchstone/actions/runs/48811145108, on feb3b16 (the review's
+closure, the last commit with code in it):
+  golden file                              success
+  gcc (g++ 13.3.0, Ubuntu 24.04)           success
+  clang (clang 18.1.3)                     success
+  asan + ubsan                             success
+  wasm / build and smoke test              success
+  wasm / the release's files, downloaded   success
+
+CI's Linux build of the artifact: 214,863 bytes shipped, 69,553 gzipped; 173,194 without
+catching. That is two bytes less in the .mjs than here, as at main and at T7.
+
+The golden job regenerates every reference file, batch 1's svi_fit.json among them, and
+fails if a byte differs. The run on the pack's commit, the branch's last, is in the pull
+request's checks.
+
+## 5. No new dependency
+
+svi_surface.cpp includes only the standard library and the library's own headers:
+svi_surface.hpp, detail/scales.hpp and detail/svi_scan.hpp. detail/svi_scan.hpp includes
+svi.hpp, root_finding.hpp and the standard library.

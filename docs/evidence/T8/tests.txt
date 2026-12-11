@@ -1,0 +1,231 @@
+# T8 · tests
+
+All runs on this machine (Windows 11 Pro, RelWithDebInfo, generator Ninja):
+  g++ 15.2.0 (MinGW-Builds)
+  clang++ 22.1.7, --target=x86_64-w64-mingw32 (flags in build.txt)
+
+Before: m/T8 at 307d417, batch 1's last commit, built in build-t8b2-base-gcc and -clang.
+After:  m/T8 at feb3b16, the review's closure, each built fresh in build-t8b2-final-gcc and
+-clang. The evidence pack's own commit changes no code.
+
+Batch 1's runs, before and after the fit, are in batch-1/outputs.txt and batch-1/log.md.
+
+## 1. The whole native suite, before and after
+
+| | before (307d417) | after (feb3b16) |
+|---|---|---|
+| ctest, g++ | 23/23 passed | 26/26 passed |
+| ctest, clang | 23/23 passed | 26/26 passed |
+| doctest, g++ | 183 cases, 4,206,998 assertions, 0 failed | 204 cases, 4,209,914 assertions, 0 failed |
+| doctest, clang | 183 cases, 4,206,998 assertions, 0 failed | 204 cases, 4,209,914 assertions, 0 failed |
+
+The three new ctest entries are ts_svi-surface, ts_svi-calendar and ts_svi-surface-limits.
+204 = 183 + 21 new cases. 4,209,914 = 4,206,998 + 2,916 assertions in the new suites, so the
+existing suites run exactly the assertions they ran before.
+
+ctest, before (the same on both compilers):
+  Test  #1: ts_normal ........................   Passed
+  Test  #2: ts_rng ...........................   Passed
+  Test  #3: ts_closed-form ...................   Passed
+  Test  #4: ts_parity ........................   Passed
+  Test  #5: ts_limits ........................   Passed
+  Test  #6: ts_monte-carlo ...................   Passed
+  Test  #7: ts_euler .........................   Passed
+  Test  #8: ts_associations ..................   Passed
+  Test  #9: ts_tridiagonal ...................   Passed
+  Test #10: ts_pde ...........................   Passed
+  Test #11: ts_implied-vol ...................   Passed
+  Test #12: ts_implied-vol-safeguarded .......   Passed
+  Test #13: ts_bump-greeks ...................   Passed
+  Test #14: ts_american ......................   Passed
+  Test #15: ts_three-way .....................   Passed
+  Test #16: ts_contract ......................   Passed
+  Test #17: ts_paths .........................   Passed
+  Test #18: ts_svi ...........................   Passed
+  Test #19: ts_svi-butterfly .................   Passed
+  Test #20: ts_svi-limits ....................   Passed
+  Test #21: ts_minimise ......................   Passed
+  Test #22: ts_svi-fit .......................   Passed
+  Test #23: ts_all ...........................   Passed
+  100% tests passed, 0 tests failed out of 23
+
+ctest, after (the same on both compilers):
+  Test  #1: ts_normal ........................   Passed
+  Test  #2: ts_rng ...........................   Passed
+  Test  #3: ts_closed-form ...................   Passed
+  Test  #4: ts_parity ........................   Passed
+  Test  #5: ts_limits ........................   Passed
+  Test  #6: ts_monte-carlo ...................   Passed
+  Test  #7: ts_euler .........................   Passed
+  Test  #8: ts_associations ..................   Passed
+  Test  #9: ts_tridiagonal ...................   Passed
+  Test #10: ts_pde ...........................   Passed
+  Test #11: ts_implied-vol ...................   Passed
+  Test #12: ts_implied-vol-safeguarded .......   Passed
+  Test #13: ts_bump-greeks ...................   Passed
+  Test #14: ts_american ......................   Passed
+  Test #15: ts_three-way .....................   Passed
+  Test #16: ts_contract ......................   Passed
+  Test #17: ts_paths .........................   Passed
+  Test #18: ts_svi ...........................   Passed
+  Test #19: ts_svi-butterfly .................   Passed
+  Test #20: ts_svi-limits ....................   Passed
+  Test #21: ts_minimise ......................   Passed
+  Test #22: ts_svi-fit .......................   Passed
+  Test #23: ts_svi-surface ...................   Passed
+  Test #24: ts_svi-calendar ..................   Passed
+  Test #25: ts_svi-surface-limits ............   Passed
+  Test #26: ts_all ...........................   Passed
+  100% tests passed, 0 tests failed out of 26
+
+## 2. Every line the existing tests print, before and after
+
+On each compiler, every line of the whole binary's output at 307d417 appears in its output at
+feb3b16, unchanged and in the same order, file and line numbers included: 1,028 lines, none
+missing. The lines that are new all come from test_svi.cpp at line 2,654 or later, the three
+new suites, and the only other lines that differ are doctest's closing counts.
+
+Line numbers in clang's output differ from g++'s for a MESSAGE that spans lines: clang reports
+the macro's last line, g++ its first. That was so at the baseline too; each compiler is
+compared with its own baseline.
+
+## 3. The six tolerances and the measured worst cases
+
+Rows 1 to 3 are batch 1's, measured again at feb3b16; rows 4 to 6 are this batch's. Every
+number is the same on g++ and clang.
+
+| # | What agrees with what | Tolerance | The brief's session | g++ 15.2 | clang 22.1 |
+|---|---|---|---|---|---|
+| 1 | The fit's five numbers against an exact slice sampled at the market's strikes, scaled | 1e-9 | — | 3.52e-12 (skew-730d, rho) | 3.52e-12 |
+| 2 | The fitted volatility against each of the market's 81 quotes | 0.001 | — | 0.00082109 (91d); 0.000700921, 0.000382718, 4.22451e-05 | the same |
+| 3 | The fitted volatility against QuantLib's own fit, at each quote | 1e-4 | — | 2.21858e-06 (91d); 1.19943e-06, 3.40822e-07, 4.02826e-09 | the same |
+| 4 | The sign of the gap in total variance against the sign of the calendar spread of closed-form prices | none differ | none of 22,011 compared, on 11 pairs | 0 of 20,010 compared on 11 pairs; 2,001 left out | the same |
+| 5 | A vanilla priced from the fitted surface, at each of the 81 quotes, against the quote's price | 0.02 | 0.0124, 0.0135, 0.0083, 0.0009 | 0.0123695, 0.0134892, 0.0082856, 0.000907412, at strikes 105, 105, 105, 110 | the same |
+| 6 | Every number the surface returns at a slice's expiry against that slice's own | 1e-14 | zero expected | 0, at 23 slices of 9 surfaces | 0 |
+
+Row 4: the session's 22,011 is the 20,010 compared plus the 2,001 left out. Every point left
+out is on the surface whose two slices are the same five numbers, where the gap is exactly
+zero; on every other surface none is left out. The rule, stated in the test's output: a point
+is left out where the gap is within 1e-9 of the larger of the two total variances. By surface:
+reference 6,003 compared; fitted 6,003; crosses near the money 2,001, 55 with a spread below
+zero; a later wing flatter, nothing on the range 2,001, none; later lower everywhere 2,001,
+all; crosses and runs to the right end 2,001, 955; the same five numbers twice 0 compared,
+2,001 left out.
+
+Row 6 is also held to identity: the worst difference must be exactly zero.
+
+The known answers of section F, every one within its tolerance:
+
+| What | Tolerance | g++ and clang |
+|---|---|---|
+| The join, nine points on the reference surface: w, vol, w', w'' | 1e-12, scaled | 5.55e-17 (136d, k=0) |
+| The reference surface's least g at 136, 273 and 547 days | 1e-9 | 3.23e-13 |
+| The calendar scan: each least gap and stretch end | 1e-9 | 5.15e-13 |
+| The fitted surface's least gaps, to the three digits given | half a unit of the last | 0.00508736, 0.0112992, 0.0217237 |
+| The first pair of the clean-then-crossing surface: 0.024387714750 at k = 0.015 | 1e-9 | holds |
+
+No known answer differed beyond its tolerance.
+
+The fitted surface's least g a quarter, a half and three quarters of the way between each
+pair (the brief's session: between 0.30 and 0.35): 0.30181 to 0.349036, each at k = -2.5, and
+each verdict "none found".
+
+The other tolerances the new tests hold:
+
+| What | Tolerance | g++ and clang |
+|---|---|---|
+| The slope between expiries against a central difference, through T7's check | 1e-7 | 5.26e-11 |
+| The curvature between expiries against a second difference, through T7's check | 1e-4 | 6.85e-08 |
+| Put-call parity through the surface between expiries | 1e-12, scaled | 8.45e-16 |
+| Each stretch end of the failing-then-skew surface, a sign change of the surface's own g | 1e-11 | 8 ends, all hold |
+| The joined wing slopes in a butterfly report against (1 - t) s1 + t s2 | 1e-15, scaled | holds |
+
+Held exactly (==): 162 prices at slices' expiries and 90 between them, each the closed form's
+at the surface's volatility; the surface's butterfly report at a slice's expiry against the
+slice's, field by field.
+
+The sweep of section C, the same on both compilers: 2,535 surfaces accepted and 3,549 refused;
+145,188 points valued and 67,752 refused; 51,948 butterflies refused; 7,140 butterfly scans and
+10,605 refused; 1,500 calendar scans and 1,035 refused; nothing accepted gave a NaN, a total
+variance at or below zero, or a stretch outside its range. The scan's settings through one
+require_valid: 28 accepted and 296 refused by both tests, with the same words.
+
+## 4. The new tests
+
+tests/test_svi.cpp, 21 cases in three suites (ctest: ts_svi-surface, ts_svi-calendar,
+ts_svi-surface-limits).
+
+svi-surface:
+  at a slice's expiry the surface returns the slice's own numbers
+  the join's known answers on the reference surface
+  the slope and the curvature between expiries against differences of the value
+  the butterfly scan between expiries
+  between a failing slice and a passing one, the scan finds what is there
+  each of the market's quotes, repriced from its fitted surface
+  a price from the surface: at a slice's expiry, and put-call parity
+  between expiries, the butterfly test's wings are the line between the slices'
+  between neighbours that do not cross, total variance does not fall with expiry
+svi-calendar:
+  the calendar scan's known answers at the defaults
+  a clean pair, then a crossing one: the report puts the stretch in the second
+  crossing slices have equal wings, and the flatter wings are strictly less
+  the sign of each gap against the sign of a calendar spread of closed-form prices
+  over three slices, the verdict is gathered from every pair
+svi-surface-limits:
+  every refusal of the surface, at its boundary, by every entry point
+  every refusal of an expiry, at its boundary
+  where the join meets an infinity or underflows, and where its weight rounds to zero
+  a gap that cannot be compared is refused
+  the calendar scan refuses the settings the butterfly scan refuses, for the same reason
+  the defaults are the headers'
+  nothing a surface accepts produces a NaN
+
+## 5. What the new suites print (g++; clang prints the same lines)
+
+  every number at a slice's expiry against the slice's own, at 23 slices of 9 surfaces: worst 0 against 1e-14
+  the join against its known answers, scaled: worst 5.55e-17 against 1e-12 at [136d] k=0
+  between expiries, slope against a central difference: worst 5.26e-11 against 1e-07 at [reference T=1.250000] k=0.10999999999999988
+  between expiries, curvature against a second difference: worst 6.85e-08 against 0.0001 at [reference T=0.311644] k=0.019999999999999962
+  the reference surface's least g at 136, 273 and 547 days against the known answers: worst 3.23e-13 against 1e-09
+    the fitted surface's least g a quarter, a half and three quarters of the way:
+      91d to 182d: 0.30181 at k -2.5; 0.304104 at k -2.5; 0.30574 at k -2.5;
+      182d to 365d: 0.312651 at k -2.5; 0.316872 at k -2.5; 0.320064 at k -2.5;
+      365d to 730d: 0.333324 at k -2.5; 0.341979 at k -2.5; 0.349036 at k -2.5;
+  fails-near-the-money, then skew-730d: 8 stretch ends, each a sign change of the surface's g within 1e-11
+      0.01 of the way: negative density, least g -0.808423227, stretches [-0.273951928, -0.0197162121] [0.0198342264, 0.271683711]
+      0.1 of the way: negative density, least g -0.180843246, stretches [-0.168305926, -0.0328066553] [0.0380020825, 0.137069789]
+      0.25 of the way: none found, least g 0.203582516, stretches
+      0.5 of the way: none found, least g 0.248011941, stretches
+      0.75 of the way: none found, least g 0.278093874, stretches
+  each quote repriced from the fitted surface, worst by expiry: 91d 0.0123695, 182d 0.0134892, 365d 0.0082856, 730d 0.000907412; against 0.02; at strikes 105, 105, 105, 110
+  162 prices at a slice's expiry equal to the closed form's at the slice's volatility; put-call parity between expiries: worst 8.45e-16 against 1e-12
+  the calendar scan's least gaps and stretch ends against the known answers: worst 5.15e-13 against 1e-09 at [a later wing flatter, nothing on the range] pairs=1
+      reference: none found; least gap 0.00509434661513 at k 0.25; 0.00735386094718 at k 1.72; 0.0219955778296 at k 0.915;
+      fitted: none found; least gap 0.00508736105062 at k 0.4975; 0.0112991949281 at k 0.4625; 0.0217237438192 at k 0.895;
+      crosses near the money: the slices cross; least gap -0.003 at k 0;
+      a later wing flatter, nothing on the range: a later wing is flatter; least gap 0.163980776337 at k -2.5;
+      later lower everywhere: a later wing is flatter; least gap -0.0713258297042 at k -2.5;
+      crosses and runs to the right end: a later wing is flatter; least gap -0.2387 at k 2.5;
+      the same five numbers twice: none found; least gap 0 at k -2.5;
+  sign of the gap against the calendar spread of prices: 0 differ, of 20010 points compared on 11 pairs; 2001 left out, where the gap is within 1e-9 of the larger total variance
+      reference: 6003 compared, 0 left out, 0 with a spread below zero; none found
+      fitted: 6003 compared, 0 left out, 0 with a spread below zero; none found
+      crosses near the money: 2001 compared, 0 left out, 55 with a spread below zero; the slices cross
+      a later wing flatter, nothing on the range: 2001 compared, 0 left out, 0 with a spread below zero; a later wing is flatter
+      later lower everywhere: 2001 compared, 0 left out, 2001 with a spread below zero; a later wing is flatter
+      crosses and runs to the right end: 2001 compared, 0 left out, 955 with a spread below zero; a later wing is flatter
+      the same five numbers twice: 0 compared, 2001 left out, 0 with a spread below zero; none found
+  scan settings through the one require_valid: 28 accepted and 296 refused by both tests
+  surface sweep: 2535 surfaces accepted, 3549 refused; 145188 points valued, 67752 refused; 51948 butterflies refused; 7140 butterfly scans, 10605 refused; 1500 calendar scans, 1035 refused
+
+## 6. CI
+
+Run 48811145108 on feb3b16 (the review's closure): every job passed, on g++ 13.3 and clang
+18.1 under Ubuntu 24.04, under asan and ubsan, and the WebAssembly build with its smoke test.
+  golden file: success
+  gcc: success
+  clang: success
+  asan + ubsan: success
+  wasm / build and smoke test: success
+  wasm / the release's files, downloaded: success
+The run on the pack's commit, the branch's last, is in the pull request's checks.
