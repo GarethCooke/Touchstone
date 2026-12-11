@@ -73,7 +73,7 @@ the version stays 1.1.0.
 - The `h` and `g` overflow refusals are straddled by orders of magnitude, not at a last value
   and a first (the review's G6). Their boundary is where an expression first rounds to +inf,
   which is not a constant.
-- `days_per_year` (365) is written in `test_svi.cpp` and in `test_al.cpp` (the review's R4).
+- `days_per_year` (365) is written in `test_svi.cpp` and in `test_american.cpp` (the review's R4).
   Sharing it would edit an existing suite.
 - Refusal messages carry two prefixes: `touchstone:` for the checks shared with the closed form,
   kept as they were, and `svi:` for the slice's own (the review's R5).

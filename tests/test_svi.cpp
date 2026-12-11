@@ -85,7 +85,7 @@ struct SliceFile {
 /// the file's structure holds each row's `expiry_years` to it.
 Reference read_reference(const nlohmann::json& j)
 {
-    constexpr double days_per_year = 365.0;
+    using touchstone::testing::days_per_year;
     Reference r{};
     r.label = j.at("label").get<std::string>();
     r.slice = SviSlice{j.at("a").get<double>(),
