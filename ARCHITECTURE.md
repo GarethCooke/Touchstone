@@ -1,12 +1,13 @@
 # Touchstone — Architecture
 
-**Status:** describes the library as it stands on this branch: Touchstone 1.1.0 as released,
-and the volatility surface, which is in the repository and in no release until the next. It
-is written as the source the portfolio's architecture page will be rendered from. Every claim
-below is listed, numbered, against the test or file that holds it, in
+**Status:** describes Touchstone 1.2.0: the library, with its volatility surface, and the
+WebAssembly module, which now carries the surface too. It is written as the source the
+portfolio's architecture page will be rendered from. Every claim below is listed, numbered,
+against the test or file that holds it, in
 [`docs/evidence/T5/claims.md`](docs/evidence/T5/claims.md); those 1.1.0 added or changed in
-[`docs/evidence/T6/claims.md`](docs/evidence/T6/claims.md); and those the volatility surface
-added or changed in [`docs/evidence/T8/claims.md`](docs/evidence/T8/claims.md).
+[`docs/evidence/T6/claims.md`](docs/evidence/T6/claims.md); those the volatility surface
+added or changed in [`docs/evidence/T8/claims.md`](docs/evidence/T8/claims.md); and those
+1.2.0 added or changed in [`docs/evidence/T9/claims.md`](docs/evidence/T9/claims.md).
 The rules the programme runs by are in [`CONSTITUTION.md`](CONSTITUTION.md); this file
 describes the library those rules produced.
 
@@ -51,7 +52,12 @@ that on the generated market it comes within 0.001 in volatility of every quote,
 in sign with prices from the closed form at every point compared — `g` with a butterfly of
 calls, the gap in total variance with a calendar spread; and that a vanilla priced from the
 fitted surface reprices each of the generated market's 81 quotes within 0.02 in price, on a
-spot of 100. That an input the closed form,
+spot of 100. Through the WebAssembly module: that a slice's volatilities agree with the same
+reference file within the same tolerance; that its fit of the generated market is within
+1e-8 in volatility of a committed record of the native library's, at every quote and at nine
+points between expiries, and every native build's is too; that it reprices the 81 quotes
+within 0.02; and that its butterfly and calendar tests and its join return the native tests'
+known answers, within 1e-9 and 1e-12. That an input the closed form,
 the Monte Carlo, the path functions, a slice, the fit or a surface accept never produces a
 NaN. That a seed draws the same numbers here as the tutorial's TypeScript generator recorded
 in the committed fixture. And the timings in §7, for one machine on one date.
@@ -91,7 +97,10 @@ generated, from a Heston model by QuantLib; it is not market data.
                     standard library only            │  golden/rng-known-answers.json
                           │                          │  golden/paths-known-answers.json
                           │                          │  golden/normal-known-answers.json
+                          │                          │  golden/svi-known-answers.json
                           │                          │  experiments/2_11_where_it_breaks.json
+                          │                          │  golden/svi_fit_touchstone.json:
+                          │                          │  the tests' own record of the fit
                           ▼
                     wasm/binding.cpp ──► touchstone.mjs + touchstone.wasm
                     translation only        │  smoke-tested in Node in CI
@@ -113,7 +122,7 @@ never run by them.
 | `tests/` | doctest suites, one ctest entry per suite and one that runs them all. |
 | `wasm/` | The embind binding, its error shim, its build script, its Node smoke test and its timing script. |
 | `bench/` | The timing harness behind §7. |
-| `golden/` | QuantLib-generated reference values — the vanilla grid, American prices, the generated Heston market, SVI slice volatilities and QuantLib's SVI fit of that market — their generators and independent verifiers, and three known-answer fixtures: the generator's, the paths' and the normal distribution's. |
+| `golden/` | QuantLib-generated reference values — the vanilla grid, American prices, the generated Heston market, SVI slice volatilities and QuantLib's SVI fit of that market — their generators and independent verifiers; four known-answer fixtures: the generator's, the paths', the normal distribution's, and the surface's scans and join; and the record of the library's own fit of the generated market, written by the test executable, which every native build and the module are held to. |
 | `experiments/` | numpy scripts behind the tutorial's Part 2 pages, each with its committed JSON result. |
 | `third_party/` | doctest and nlohmann/json, single headers, linked by the test executable only. |
 | `docs/` | The curriculum, the technology decisions, the RNG specification, rulings, and one evidence pack per milestone. |
@@ -318,12 +327,30 @@ shapes of the tutorial's `PricingBackend` interface, with `monteCarlo`, `crankNi
 `crankNicolsonSurface` and `bumpGreeks` beyond it; `payoff` at many spots, `normCdf` and
 `normPdf`; `gbmPaths`, a sample stepped from the normals it is given; `priceAndGreeksAt`, the
 closed form at many points in one call; and `impliedVolNewtonBrent`, the library's
-`implied_vol`, beside `impliedVol`, the safeguarded solver. `defaults()` exports the library's
-default settings for every bound entry point that takes settings. An array argument is a
-`Float64Array` or a plain array of numbers, and a loop over points or paths is a library
-function called once, so that a demo's redraw crosses the boundary a few times rather than
-once a point. The artifact is one ES module and one `.wasm`, built by Emscripten 6.0.13 with
-C++ exception catching on.
+`implied_vol`, beside `impliedVol`, the safeguarded solver. And the volatility surface:
+`forward` and `logStrikeOverForward`, the forward at an expiry and `k` at each of many
+strikes; `sviSlice`, a slice's total variance, slope, curvature, volatility, `g` and density
+at each of many `k`, as six `Float64Array`s; `sviButterflyTest`; `sviFit`, one expiry's `k`
+and volatilities fitted to a slice, under every setting `SviFitSettings` has, its starting
+points and its search's four numbers among them; `sviSurface`, a surface's same six arrays at
+one expiry; `sviSurfaceButterflyTest` and `sviCalendarTest`; and `priceFromSurface`, a
+European vanilla priced from a surface. A slice crosses as `{a, b, rho, m, sigma, expiryYears}`,
+a surface as `{slices}`, a verdict as a name — `'wingTooSteep'`, `'negativeDensity'`,
+`'noneFound'`, `'laterWingFlatter'`, `'slicesCross'`. `defaults()` exports the library's
+default settings for every bound entry point that takes settings, the fit's and the scan's
+among them. An array argument is a `Float64Array` or a plain array of numbers. Over many
+points the loop is a library function called once where the library has one — the closed
+form at many points, a sample of paths — and otherwise the binding's, calling the library's
+one-point function at each point: `k` at each strike, and a smile's six numbers at each `k`.
+A point the library refuses refuses the whole call. Either way a demo's redraw crosses the
+boundary a few times rather than once a point, and every number it gets back is one the
+library computed. An input the library refuses reaches JavaScript as a `RangeError`, an
+argument of the wrong shape as a `TypeError` naming the field, and a result the library will
+not return — a fit whose search ran out of evaluations, or whose best answer is not a slice —
+as a plain `Error`, each with the library's reason. `forward` and `priceFromSurface` do not
+read a market's `vol`, as the other functions that take the market without its volatility do
+not. The artifact is one ES module and one `.wasm`, built by Emscripten 6.0.13 with C++
+exception catching on.
 
 ## 6. Invariants (the library's own rules)
 
@@ -378,12 +405,14 @@ C++ exception catching on.
 7. **Nothing is thrown across the WebAssembly boundary.** Each bound function catches every
    C++ exception and returns a JavaScript error, which `wasm/errors.post.js` throws once the
    call has returned: `RangeError` for an input the library refuses, `TypeError` for an
-   argument of the wrong shape, `Error` otherwise.
+   argument of the wrong shape, `Error` for a result the library will not return, or anything
+   else.
    *Why:* an exception unwinding WebAssembly frames leaves the module's stack pointer behind;
    T4 measured a module killed by it at call 2,074.
-   *Held by:* `wasm/smoke.test.mjs`, which makes 500,000 refused calls — 100,000 of them a
-   throwing getter, refused before the module is entered — and then reproduces the RNG
-   fixture and one golden row exactly as before.
+   *Held by:* `wasm/smoke.test.mjs`, which makes 600,000 refused calls — 100,000 of them a
+   throwing getter, refused before the module is entered, and 100,000 a fit whose search runs
+   out of evaluations — and then reproduces the RNG fixture, one golden row and the fit of one
+   expiry exactly as before.
 8. **One scan.** The butterfly test of a slice, the butterfly test of a smile between two
    expiries and the calendar test are one walk, in `detail/svi_scan.hpp`, over three
    functions, with one settings type, `ScanSettings`, and one `require_valid` for it; and
@@ -397,12 +426,17 @@ C++ exception catching on.
 
 ## 7. Timings — one machine, one date
 
-`bench/timing.cpp` times the five entry points at their defaults on one option: a call
-struck at 100 with a year to expiry, on a spot of 100, a volatility of 0.2, a rate of 0.05 and
-a dividend yield of 0.02. `implied_vol` inverts the closed-form price of that option at that
-volatility; `bump_greeks` is the overload over the closed form.
+`bench/timing.cpp` times nine entry points at their defaults on one option: a call struck at
+100 with a year to expiry, on a spot of 100, a volatility of 0.2, a rate of 0.05 and a
+dividend yield of 0.02. `implied_vol` inverts the closed-form price of that option at that
+volatility; `bump_greeks` is the overload over the closed form. The surface's four run on a
+surface of four slices at 91, 182, 365 and 730 days, the generated market's fits rounded to a
+few digits: `fit_svi_slice` fits 23 quotes that are the one-year slice exactly, at strikes 50
+to 160 at that market's forward; `butterfly_test` scans the one-year slice; `calendar_test`
+scans the four; and `price` prices the option from the four, at the one-year slice's expiry.
+The harness reads no file and forms these itself.
 
-Taken on 2026-11-14 on an AMD Ryzen 7 3800X under Windows 11 Pro 10.0.26200, with g++ 15.2.0
+Taken on 2026-12-12 on an AMD Ryzen 7 3800X under Windows 11 Pro 10.0.26300, with g++ 15.2.0
 (MinGW-Builds), `-O3 -DNDEBUG -std=c++20`, the library as a static library. Each process was
 pinned to one logical core at high priority as it started and ran 25 rounds; each round took
 the median of five batches of each entry point, a batch being as many calls in a row as take
@@ -410,18 +444,23 @@ at least 20 ms. The table gives each of three processes' median round, lowest to
 
 | Entry point | Median of one call, three runs |
 | --- | --- |
-| `price_and_greeks` | 74 – 76 ns |
-| `implied_vol` | 336 – 349 ns |
-| `bump_greeks` | 1.39 – 1.41 µs |
-| `monte_carlo` | 1.78 – 1.79 ms |
-| `crank_nicolson` | 4.71 – 4.74 ms |
+| `price_and_greeks` | 68.6 – 68.8 ns |
+| `implied_vol` | 304 ns |
+| `bump_greeks` | 1.29 – 1.30 µs |
+| `monte_carlo` | 1.69 – 1.71 ms |
+| `crank_nicolson` | 4.52 – 4.55 ms |
+| `fit_svi_slice` | 1.97 – 1.98 ms |
+| `butterfly_test` of a slice | 49.8 – 50.0 µs |
+| `calendar_test` of four slices | 243 – 245 µs |
+| `price` from a surface | 182 ns |
 
 These are one machine's numbers on one date, with one compiler at one setting of its flags.
 They say nothing about another machine, compiler or flag, about the WebAssembly build, which
 this section does not time (§9), or about inputs other than the one above. Nothing was tuned for this
 measurement: the library timed is main's, object file for object file, and there is no fast
 path. The raw output, the
-machine and the method are in `docs/evidence/T5/timing.txt`.
+machine and the method are in `docs/evidence/T9/timing.txt`; the first measurement, of the
+first five, is in `docs/evidence/T5/timing.txt`.
 
 ## 8. Decisions already made (with rationale)
 
@@ -497,6 +536,18 @@ machine and the method are in `docs/evidence/T5/timing.txt`.
 - **The surface refuses an expiry outside its first and last.** Any answer there would be a
   model of the smile beyond the quotes that no slice holds, so there is none, and the
   refusal names both ends of the range.
+- **The module is held to a record of the native library's own fit, at a tolerance and not
+  to the bit.** QuantLib's fit is within 1e-4 in volatility of the library's, too far apart to
+  show that two builds of one library agree, and the module cannot run the native build. So
+  the test executable writes the native fit of the generated market at its defaults, and the
+  surface it joins into, to `golden/svi_fit_touchstone.json` when asked; the bytes committed
+  are CI's gcc build's on Linux; and every native build and the module are held to it within
+  1e-8 in volatility at each quote and at nine points between expiries. A fit is where a
+  search stopped: two native builds, gcc 13.3 on Linux and gcc 15.2 on Windows, were measured
+  9.7e-11 apart in volatility and 1.4e-8 apart in the five numbers, so the volatilities are
+  held and the five numbers are printed. Python re-derives each recorded volatility from its
+  slice and holds it to its quote and to QuantLib's fit, so the record cannot move away from
+  either unseen.
 - **The committed reference bytes are Linux's.** CI regenerates every reference file on
   Linux and requires the committed bytes. Another platform can differ in the last bit of a
   `log`, an `exp` or an integration, and QuantLib's fit in its late digits; that is inside
@@ -518,9 +569,10 @@ from a surface; an answer at an expiry before its first slice or after its last;
 proved free of butterfly arbitrage; and bid and ask, since a quote is one mid volatility.
 
 Not claimed, because not done here: an MSVC build; a browser loading the artifact in this
-repository's CI, which runs it in Node; any timing beyond §7. The closed form was timed
-through the WebAssembly module in Node on one machine, and `docs/evidence/T6/timing.txt`
-records it as that machine's numbers; nothing here claims them.
+repository's CI, which runs it in Node; any timing beyond §7. The closed form, and the
+volatility surface's two redraws, were timed through the WebAssembly module in Node on one
+machine, and `docs/evidence/T6/timing.txt` and `docs/evidence/T9/timing.txt` record them as
+that machine's numbers; nothing here claims them.
 
 ## 10. History
 
@@ -538,6 +590,7 @@ records it as that machine's numbers; nothing here claims them.
 | T6 | 2026-11-20 | What the demos need from the browser build: the payoff at many spots, a sample of paths from the caller's normals, the closed form at many points, and their bindings with `normCdf`, `normPdf` and `impliedVolNewtonBrent`; an array argument costs its own length; version 1.1.0; released as `v1.1.0`. The signatures were proposed by the session and ruled on by the owner before any was built. |
 | T7 | 2026-12-10 | The SVI slice: its total variance, slope and curvature, its volatility, `g` and the density, and the butterfly test, with a wing too steep at Lee's 2; the generated Heston market and QuantLib's slice volatilities as reference files. |
 | T8 | 2026-12-12 | The fit of one expiry's quotes to a slice, by `nelder_mead` over an inner problem solved exactly, with QuantLib's own fit as a reference file; the surface, its slices joined in total variance; the calendar test, one scan with the butterfly test; a European vanilla priced from the surface; this document and the README brought up to the surface. Fable tollgate: PASS WITH DEFECTS, five of them words in this document and the evidence pack and one a refusal of the fit that no test held, closed before the merge. |
+| T9 | — | The volatility surface bound for the browser: nine exports, the fit's settings whole, and a result the library will not return reaching JavaScript as an `Error`; the module held to the slice's reference file, to a committed record of the native library's own fit, to the quotes' prices, and to the native tests' known answers, now in a file both read; §7 taken again with the surface's four entry points; version 1.2.0. |
 
 Each has an evidence pack under `docs/evidence/<milestone>/`.
 
@@ -647,3 +700,4 @@ Removed at T5:
 | 2026-11-28 | §1: the tutorial's demos run on the WebAssembly build, once the tutorial's milestone L5 had passed. |
 | 2026-12-11 | The volatility surface: the status; §1 to §6 and §8 to §10.1 for the slice, its fit, the surface, its two tests and its price, and the sentences they made untrue. §7 unchanged. |
 | 2026-12-12 | The T8 tollgate's defects: §1, §4 and §5 for what the fit recovers, the limits it holds, its refusal below a floor of zero on `a`, the `std::runtime_error`s and the units of the tolerances; §10.1: T8's row completed with its date and its tollgate, once T8 had passed. |
+| 2026-12-12 | Touchstone 1.2.0: the status; §1, §2, §3, §5, §6 rule 7, §8 and §9 for the surface in the WebAssembly module and the record of the native fit it is held to; §7 taken again with the surface's four entry points; §10.1's T9 row. |
