@@ -33,15 +33,16 @@ And one underlying's volatility surface, as raw SVI slices:
 
 - a slice's total variance with its slope and curvature, its volatility and the density it
   implies, its volatilities within 1e-12 of QuantLib's `SviSmileSection` on every row of the
-  reference file;
+  reference file, in volatility and relative where the volatility is above one;
 - the fit of one expiry's quotes to a slice, within 0.001 in volatility of every quote of a
-  market generated from a Heston model, and within 1e-4 of QuantLib's own SVI fit of it;
+  market generated from a Heston model, and within 1e-4 in volatility of QuantLib's own SVI
+  fit of it;
 - the butterfly test of a smile and the calendar test between neighbouring slices, each a
   scan of a stated range, whose findings agree in sign with butterflies and calendar spreads
   of closed-form prices at every point compared;
 - slices joined across expiries by a straight line in total variance, and a European vanilla
   priced from the surface, which reprices each of the generated market's 81 quotes within
-  0.02.
+  0.02 in price, on a spot of 100.
 
 The surface is not yet in the WebAssembly module.
 

@@ -43,12 +43,15 @@ agrees with the closed form in units of its own standard error on the rows where
 paths finish in the money to score it; that the three agree side by side on 136 of the rows;
 all within tolerances the tests state and assert. For the surface: that a slice's
 volatilities agree with QuantLib's `SviSmileSection` on every row of its reference file,
-within 1e-12; that the fit, given quotes that are exactly a slice, returns its five numbers
-within 1e-9, and on the generated market comes within 0.001 of every quote and within 1e-4 of
-QuantLib's own SVI fit at every quote; that each of the two tests agrees in sign with prices
-from the closed form at every point compared — `g` with a butterfly of calls, the gap in
-total variance with a calendar spread; and that a vanilla priced from the fitted surface
-reprices each of the generated market's 81 quotes within 0.02. That an input the closed form,
+within 1e-12 in volatility, relative where the volatility is above one; that the fit, given
+quotes that are exactly one of the slices the tests sample, each inside the fit's limits,
+returns that slice's five numbers, each within 1e-9, relative where the number is above one;
+that on the generated market it comes within 0.001 in volatility of every quote, and within
+1e-4 in volatility of QuantLib's own SVI fit at every quote; that each of the two tests agrees
+in sign with prices from the closed form at every point compared — `g` with a butterfly of
+calls, the gap in total variance with a calendar spread; and that a vanilla priced from the
+fitted surface reprices each of the generated market's 81 quotes within 0.02 in price, on a
+spot of 100. That an input the closed form,
 the Monte Carlo, the path functions, a slice, the fit or a surface accept never produces a
 NaN. That a seed draws the same numbers here as the tutorial's TypeScript generator recorded
 in the committed fixture. And the timings in §7, for one machine on one date.
@@ -61,12 +64,19 @@ underlying. QuantLib is the oracle and never a dependency: Touchstone does not l
 
 For the surface, the fit is the best answer from twelve fixed starts, not a proven global
 best. Its numbers are the same every time on one build, and differ in late digits from one
-build to another: no claim is made that two compilers or platforms give the same bits. Each
-test is a scan with a bounded claim: it looks at evenly spaced points of a stated range, and
-claims nothing outside the range or narrower than its spacing. The surface answers nothing
-outside its first and last expiry, and claims nothing about butterflies between expiries
-beyond what the scan at that expiry finds. The market it is fitted to is generated, from a
-Heston model by QuantLib; it is not market data.
+build to another: no claim is made that two compilers or platforms give the same bits. A
+slice outside the fit's limits is not recovered: one of the tests' slices has an `a` below
+zero, and at the default floor of zero the fit holds `a` at zero and misses its quotes by
+about 0.024 in volatility. Quotes that do not reach a slice's vertex fix its volatilities and
+not its five numbers: for a slice inside the limits whose vertex is beyond its highest quote,
+the fit comes within 1e-9 of every quoted volatility, and how far its five numbers are from
+the slice's, 2e-8 on one build, is where the search stopped, which the test reports and does
+not hold. Below a floor of zero on `a`, the fit can refuse quotes it would fit at the floor
+of zero (§5). Each test is a scan with a bounded claim: it looks at evenly spaced points of a
+stated range, and claims nothing outside the range or narrower than its spacing. The surface
+answers nothing outside its first and last expiry, and claims nothing about butterflies
+between expiries beyond what the scan at that expiry finds. The market it is fitted to is
+generated, from a Heston model by QuantLib; it is not market data.
 
 ## 2. System overview
 
@@ -129,7 +139,7 @@ inheritance and no virtual function anywhere in the library.
 | `total_variance`, `vol` and `butterfly` of a slice; `forward`, `log_strike_over_forward` | `svi.hpp` | — | — |
 | `butterfly_test` of a slice | `svi.hpp` | — | 2,001 points of `k` from −2.5 to 2.5; a wing too steep at a slope of 2 |
 | `nelder_mead` | `minimise.hpp` | — | first step 0.1; tolerances 1e-10 in every variable and 1e-14 in the value; 2,000 evaluations |
-| `fit_svi_slice` | `svi_fit.hpp` | — | `rho` within ±0.999; each wing's slope below 2; `sigma` at least 0.005; `a` from 0 to the largest quoted total variance; at least 5 quotes; 12 starts; the search's first step 0.1, tolerances 1e-11 and 1e-14, 2,000 evaluations a start |
+| `fit_svi_slice` | `svi_fit.hpp` | — | `rho` within ±0.999; each wing's slope below 2; `sigma` at least 0.005; `a` from 0 to the largest quoted total variance; at least 5 quotes; 12 starts; the search's first step 0.1, tolerances 1e-11 in `m` and `ln sigma` and 1e-14 in the value relative to the quotes' size, 2,000 evaluations a start |
 | `total_variance`, `vol`, `butterfly` and `butterfly_test` of a surface, at a `k` and an expiry | `svi_surface.hpp` | — | `butterfly_test`'s as for a slice |
 | `calendar_test` | `svi_surface.hpp` | — | `butterfly_test`'s scan |
 | `price` from a surface | `svi_surface.hpp` | European | — |
@@ -150,7 +160,13 @@ can call to ask without pricing. Two refusals of the pricers sit outside them: `
 check that `σ²T` is representable, and `crank_nicolson_surface`'s refusal of a stride of zero.
 For the surface, `require_valid` takes a slice, a surface or a settings type, and an argument
 passed beside one — a `k`, an expiry, the fit's quotes — is checked by the function it is
-passed to, before that function computes anything.
+passed to, before that function computes anything. `fit_svi_slice`, `butterfly_test` of a
+slice or of a surface, and `calendar_test` also throw `std::runtime_error`, for a result the
+library will not return rather than an input it will not accept: the fit where the search
+that found the best fit ran out of evaluations, and rather than return a best fit that is not
+a valid slice, has a wing at or above its limit, cannot be valued at a quote, or has errors
+that overflow a double; the two tests where a root search for the end of a stretch runs out
+of steps. Every other throw in the library is an `std::invalid_argument`.
 
 **The coordinate of a smile is `k = ln(K/F)`,** the log of the strike over the forward at the
 smile's own expiry: positive for a strike above the forward. `log_strike_over_forward` forms it. The
@@ -250,9 +266,17 @@ claims nothing outside its range or narrower than its spacing.
 
 **The fit** works on two levels, after De Marco and Martini's quasi-explicit method. With `m`
 and `sigma` held, total variance is a straight-line combination of `a`, `b sigma` and
-`rho b sigma`, and every limit on the slice is a straight line in them, so the best three are
-a least-squares problem in three unknowns, solved exactly: its stationary point if that is
-inside the limits, and otherwise the least value over every face, edge and corner of them.
+`rho b sigma`, and every limit the fit holds on them — `b` at least zero, `|rho|` at most its
+setting, each wing's slope below its limit, and a floor and a ceiling on `a` — is a straight
+line in them, so the best three are a least-squares problem in three unknowns, solved
+exactly: its stationary point if that is inside the limits, and otherwise the least value
+over every face, edge and corner of them. The slice's own condition, a least total variance
+`a + b sigma sqrt(1 − rho²)` above zero, is not a straight line in them, and is not one of
+those limits. With `a` at zero or above, the default, it follows from them wherever `a` or
+`b` is above zero, since `|rho|` is held below one and `sigma` above zero. Below a floor of
+zero it does not follow: where the best fit found has no least total variance above zero,
+the fit refuses it with `std::runtime_error` rather than look for a valid slice near it, and
+a test holds that refusal for quotes the fit accepts at the floor of zero.
 `m` and `ln sigma` are searched by `nelder_mead` from twelve fixed starts, and the best answer,
 the first of equals, is the fit. What is minimised is the squared error in volatility, every
 quote counted equally: each quote's error in total variance is divided by `2 vol T`, which is
@@ -265,8 +289,9 @@ return a slice whose wing slope is not below its limit, as `butterfly_test` form
 `(1 − t) w₁(k) + t w₂(k)` with `t = (T − T₁) / (T₂ − T₁)`, at the same `k` — the same strike
 over the forward at `T`, not the same strike — and the same line for the slope and the
 curvature. At a slice's own expiry the line is not formed, and the surface returns the
-slice's own numbers: the tests hold every one identical. Along the line the total variance at each `k` moves from `w₁(k)` to `w₂(k)` at a
-constant rate, so if two neighbouring slices do not cross, no expiry between them does, and
+slice's own numbers: the tests hold every one identical. Along the line the total variance
+at each `k` moves from `w₁(k)` to `w₂(k)` at a constant rate, so if two neighbouring slices
+do not cross, no expiry between them does, and
 `calendar_test` of the neighbours is a test of the whole surface. A smile between expiries is
 not a raw SVI slice: its butterfly test scans its own `g`, and compares the line between the
 two slices' wing slopes with 2. Where the line would add an infinity to the opposite infinity,
