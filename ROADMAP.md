@@ -406,7 +406,7 @@ compared, on thirteen slices that pass and six built or found to fail. CI regene
 golden files byte for byte. The bound on a wing is Lee's 2, where QuantLib checks 4. The owner
 merged `m/T7` (pull request #14).
 
-### ☐ T8 — The fit and the surface
+### ☑ T8 — The fit and the surface
 **Entry:** T7.
 **Deliverables:** the fit of a slice to quotes; a surface: slices joined across expiries in
 total variance, with the calendar test; a volatility at any strike, and at any expiry from the
@@ -419,6 +419,18 @@ from the surface and from closed-form prices (I20); a vanilla priced from the su
 quoted strike and expiry reprices the quote within a stated tolerance; every v1 test passes
 unchanged.
 **Tollgate:** F. **Executor:** Opus. **Size:** two to three sessions.
+**Passed** 2026-12-12 — evidence: `docs/evidence/T8/`, with the verdict in `verdict.md` and
+what was done about it in `tollgate.md`. The owner answered nine entry rulings before anything
+was built; the two briefs record them. Given quotes that are exactly one of the slices the
+tests sample, the fit returns the slice's five numbers within 3.6e-12, against 1e-9. On the
+generated market its volatilities are within 0.00083 of every quote, against 0.001, and within
+2.3e-6 of QuantLib's own fit, against 1e-4. The sign of the gap in total variance is the sign
+of the calendar spread of closed-form prices at all 20,010 points compared. Each of the 81
+quotes is repriced from the fitted surface within 0.0135 in price on a spot of 100, against
+0.02. Every line the v1 tests print is unchanged. The tollgate (Fable, 2026-12-11) gave PASS
+WITH DEFECTS, six defects, each closed on the branch before the merge; on one of them the
+owner ruled that the fit keeps refusing below a floor of zero on `a`. The owner merged `m/T8`
+(pull request #15).
 
 ### ☐ T9 — Bound and released
 **Entry:** T8.

@@ -178,7 +178,9 @@ Tollgate prompt, verbatim, nothing added:
 > if any; **Unlocks** — the next milestone's first step.
 
 A tollgate session reads only what the prompt names; it MUST NOT re-read the codebase unless
-a defect requires it. In a chat tollgate the owner uploads the evidence files or connects the
+a defect requires it. Where a milestone's deliverables include a claims map, following each
+row to the test or file it names, and building and running the suite, is reading that a
+criterion needs. In a chat tollgate the owner uploads the evidence files or connects the
 repo. The owner saves the verdict as `docs/evidence/<milestone>/verdict.md`. FAIL returns
 the milestone to the executor with the defect list as its work order.
 
@@ -314,3 +316,10 @@ or owner)`.
   Part 4, with the other candidates as Part 5 · reason: the owner's choice of a first v2 topic,
   10 December 2026: Part 3 ends at a surface the library does not have · authority: owner, v2
   entry rulings, 2026-12-10.
+- **A20** · 2026-12-12 · §6 · a tollgate session reads only what the prompt names and does
+  not re-read the codebase unless a defect requires it → the same, and where a milestone's
+  deliverables include a claims map, following each row to the test or file it names, and
+  building and running the suite, is reading that a criterion needs · reason: T5's tollgate
+  recorded this departure and left the question to the owner; T8's handover asked for the
+  same review, and four of T8's six defects could not have been found from the pack ·
+  authority: tollgate T8, ruled by the owner 2026-12-12.
