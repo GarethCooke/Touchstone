@@ -12,7 +12,7 @@ another file is named.
 
 The figures quoted are g++ 15.2's; clang 22.1 prints the same (`tests.txt` in this pack). The
 rows were corrected after the review; `review.md` says which. They were corrected again after
-the tollgate, and rows 253 to 257 added; `tollgate.md` says which. Line numbers in
+the tollgate, and rows 253 to 259 added; `tollgate.md` says which. Line numbers in
 `tests/test_svi.cpp` moved with that change, and the rows cite tests by name.
 
 ## Status, §1 What this is
@@ -112,8 +112,9 @@ the tollgate, and rows 253 to 257 added; `tollgate.md` says which. Line numbers 
 | # | Claim | Held by | How |
 | --- | --- | --- | --- |
 | 242 | §10.1's T7 row: passed 2026-12-10; the slice's numbers, `g`, the density and the butterfly test with Lee's 2; the generated market and QuantLib's slice volatilities as reference files. | `ROADMAP.md` (T7's passed line); `docs/evidence/T7/summary.md` | Source |
-| 243 | §10.1's T8 row, without a date until T8 passes. | `ROADMAP.md` (T8's deliverables); `docs/evidence/T8/summary.md` | Source |
+| 243 | §10.1's T8 row: passed 2026-12-12; the fit by `nelder_mead` over an inner problem solved exactly, with QuantLib's fit as a reference file; the surface, the calendar test, the price from a surface, this document and the README; Fable tollgate: PASS WITH DEFECTS, the defects closed before the merge. | `ROADMAP.md` (T8's deliverables); `docs/evidence/T8/verdict.md` (PASS WITH DEFECTS, 2026-12-11); `docs/evidence/T8/tollgate.md` (each defect and what changed, committed 2026-12-12); `docs/evidence/T8/summary.md` | Source |
 | 244 | §11: 2026-12-11, the volatility surface; §7 unchanged. | This branch's history (`git log -- ARCHITECTURE.md`) | Source |
+| 258 | §11: 2026-12-12, the tollgate's defects: §1, §4 and §5 for what the fit recovers, the limits it holds, the refusal below a floor of zero, `std::runtime_error` and the units of the tolerances; §10.1's T8 row completed. | This branch's history (`git log -- ARCHITECTURE.md`); `docs/evidence/T8/tollgate.md` | Source |
 
 ## `README.md`
 
@@ -127,6 +128,7 @@ rows above, and the rest here.
 | 247 | The surface is not yet in the WebAssembly module. | `wasm/binding.cpp` (includes no SVI header); `wasm/smoke.test.mjs` | Source |
 | 248 | I20 as amended: a fitted surface reprices its quotes within a stated tolerance, and its no-arbitrage tests agree two ways. | `CONSTITUTION.md` I20 | Source |
 | 249 | T7 passed. | `ROADMAP.md` (T7 ticked, its passed line) | Source |
+| 259 | T8 passed. | `docs/evidence/T8/verdict.md` (the tollgate's verdict, PASS WITH DEFECTS); `docs/evidence/T8/tollgate.md` (the defects closed). `ROADMAP.md` is ticked by the owner at the merge | Source |
 | 250 | The eight SVI suites, and what a failure in each would mean. | `tests/CMakeLists.txt` (the loop); each suite's cases in `tests/test_svi.cpp` and `tests/test_minimise.cpp` | Source |
 | 251 | `ROADMAP.md` holds milestones T0 to T9 for this repository. | `ROADMAP.md` (T0 to T6, and T7 to T9 under "v2") | Source |
 | 252 | `golden/` also holds the generated market the surface is fitted to. | 199, 204 | Source |

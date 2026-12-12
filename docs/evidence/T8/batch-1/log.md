@@ -197,8 +197,16 @@ every existing golden file's bytes, and the version (1.1.0). No pull request.
   (`review.md`).
 - **The rank tolerance's value against zero** is justified in its comment, not by a test: no case
   was found that tells them apart.
-- **The wing check and `require_valid(slice)`** at the end of the fit can't be reached while the
-  rest is right, and are not tested.
+- **The wing check** at the end of the fit can't be reached while the rest is right, and is not
+  tested: the inner problem's limits, with their margin, keep every answer's slopes below the
+  limit.
+- **`require_valid(slice)`** at the end of the fit was said here, with the wing check, to be
+  unreachable. That holds only while the floor on `a` is zero or above, the default, under which
+  the limits keep the least total variance above zero wherever `a` or `b` is. Below a floor of
+  zero it is reached: T8's tollgate found quotes whose best fit has no least total variance
+  above zero (`verdict.md`, defect 2). A test now holds that refusal, "below a floor of zero
+  on a, a best fit without a least total variance above zero is refused" (corrected after the
+  tollgate; `tollgate.md`).
 - **`summary.md`** is batch 2's, at the milestone's close.
 - **No pull request,** as the brief says.
 

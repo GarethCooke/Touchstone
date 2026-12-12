@@ -3,7 +3,8 @@
 This machine: Windows 11 Pro. Each build below is a fresh one: a new build directory, configured
 and built from nothing at feb3b16, the review's closure. The evidence pack's own commit changes
 no code. Build type RelWithDebInfo, generator Ninja. Warnings are errors in both, as
-CMakeLists.txt has them, except the two kinds noted for clang.
+CMakeLists.txt has them, except the two kinds noted for clang. §6 is the step after the
+tollgate, at 39af7c6.
 
 ## 1. g++ 15.2.0 (MinGW-Builds)
 
@@ -102,3 +103,47 @@ request's checks.
 svi_surface.cpp includes only the standard library and the library's own headers:
 svi_surface.hpp, detail/scales.hpp and detail/svi_scan.hpp. detail/svi_scan.hpp includes
 svi.hpp, root_finding.hpp and the standard library.
+
+## 6. After the tollgate
+
+The tollgate's step, fc1058b to 39af7c6, changes no line under src/, wasm/ or golden/, and no
+build file. Under include/ it changes one comment, on SviFitSettings::min_a in svi_fit.hpp.
+
+Fresh builds at 39af7c6, configured as §1 and §2, in build-t8tg-final-gcc and
+build-t8tg-final-clang:
+
+  g++ 15.2.0     [60/60] Linking CXX executable tests\touchstone_tests.exe   warnings: 0   exit 0
+  clang++ 22.1.7 [60/60] Linking CXX executable tests\touchstone_tests.exe                 exit 0
+
+Clang's warnings are the kinds and files of §2, the same counts in each but one:
+tests/test_svi.cpp, -Wc2y-extensions, 361 (351 before), from the new tests' doctest macros.
+0 warnings name src/ or include/.
+
+Object code. Release, -O3 -DNDEBUG, g++ 15.2.0: the library built from fc1058b, in a worktree
+of its own, and from 39af7c6's sources. The ten object files are byte-identical. SHA-256 of each,
+the same at both:
+
+  c46b27c9bf27fcb3ef4c00bf9ab63398663a7bb29d53adfb87f3ddad77986616  black_scholes.cpp.obj
+  7546063459fe120726dee417a57c84d7a36ee50f7cd96635cc0a906ddc3543aa  bump_greeks.cpp.obj
+  96d5ae2a808b4a3a23df671aee2d6fa5b77eb24bcf9cfde153d137e1a42dd51d  implied_vol.cpp.obj
+  7420355a633cfa31f4c82dc32cb6817656e614308236bb5ea88ee8b7b4117ef9  monte_carlo.cpp.obj
+  091d8260b4c4954aa1b0cbf51370e4db523540b6de08441b85af402b1c76f184  paths.cpp.obj
+  fbc1402697af9c1eaefa2cb76ed60c486a61152977b3d2d17cec7cca206cadaa  pde.cpp.obj
+  f5ad6a87a7cdd5ab09c6bb12203a23c99ceab35dcd0f107331bb8e95ad4bac23  svi_fit.cpp.obj
+  24cd6f557373ccc5bd4aa78322245160ce9ec5256842499c3f5755a7e882888d  svi_surface.cpp.obj
+  9190b1cf1a1452d5743e934cca795bbd2de873ae4d7d8c57ba4cc4ab87e3ce7f  svi.cpp.obj
+  178fde177b732a00538f3fb972010fc406d521eb5638997a7d086fb1e3197749  tridiagonal.cpp.obj
+
+WebAssembly. Emscripten 6.0.13, `CMAKE_GENERATOR=Ninja wasm/build.sh`, at 39af7c6's sources:
+
+                               .wasm      .mjs     total gzip -9 total
+  catching on (shipped)       185674     29191    214865         69556
+  catching off                143402     29794    173196         60540
+  budget                                          500000
+
+  SHA-256:
+    touchstone.wasm  69a33646165fbf5acbc5e09d844f8923143fff1b5ccd774c9ee02cbdad85a001
+    touchstone.mjs   ea0ea6d18246b7e67978adb6da5d155f17ea333ae459153435c7136ffd263415
+
+214,865 bytes, main's size, and both digests are main's, as in §3. Smoke test (node v24.13.1,
+`node --test wasm/smoke.test.mjs`): 24 tests, 24 pass.

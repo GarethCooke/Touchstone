@@ -537,7 +537,7 @@ records it as that machine's numbers; nothing here claims them.
 | T5 | 2026-11-14 | This document, the timings in §7, comments that carry reasoning and not history, version 1.0.0; released as `v1.0.0`. Fable tollgate: PASS WITH DEFECTS, all of them wording, closed before the merge. |
 | T6 | 2026-11-20 | What the demos need from the browser build: the payoff at many spots, a sample of paths from the caller's normals, the closed form at many points, and their bindings with `normCdf`, `normPdf` and `impliedVolNewtonBrent`; an array argument costs its own length; version 1.1.0; released as `v1.1.0`. The signatures were proposed by the session and ruled on by the owner before any was built. |
 | T7 | 2026-12-10 | The SVI slice: its total variance, slope and curvature, its volatility, `g` and the density, and the butterfly test, with a wing too steep at Lee's 2; the generated Heston market and QuantLib's slice volatilities as reference files. |
-| T8 | | The fit of one expiry's quotes to a slice, by `nelder_mead` over an inner problem solved exactly, with QuantLib's own fit as a reference file; the surface, its slices joined in total variance; the calendar test, one scan with the butterfly test; a European vanilla priced from the surface; this document and the README brought up to the surface. |
+| T8 | 2026-12-12 | The fit of one expiry's quotes to a slice, by `nelder_mead` over an inner problem solved exactly, with QuantLib's own fit as a reference file; the surface, its slices joined in total variance; the calendar test, one scan with the butterfly test; a European vanilla priced from the surface; this document and the README brought up to the surface. Fable tollgate: PASS WITH DEFECTS, five of them words in this document and the evidence pack and one a refusal of the fit that no test held, closed before the merge. |
 
 Each has an evidence pack under `docs/evidence/<milestone>/`.
 
@@ -646,3 +646,4 @@ Removed at T5:
 | 2026-11-20 | §10.1: T6's row completed with its date and its release, once T6 had passed. |
 | 2026-11-28 | §1: the tutorial's demos run on the WebAssembly build, once the tutorial's milestone L5 had passed. |
 | 2026-12-11 | The volatility surface: the status; §1 to §6 and §8 to §10.1 for the slice, its fit, the surface, its two tests and its price, and the sentences they made untrue. §7 unchanged. |
+| 2026-12-12 | The T8 tollgate's defects: §1, §4 and §5 for what the fit recovers, the limits it holds, its refusal below a floor of zero on `a`, the `std::runtime_error`s and the units of the tolerances; §10.1: T8's row completed with its date and its tollgate, once T8 had passed. |

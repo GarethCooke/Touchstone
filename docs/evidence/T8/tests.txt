@@ -9,6 +9,7 @@ After:  m/T8 at feb3b16, the review's closure, each built fresh in build-t8b2-fi
 -clang. The evidence pack's own commit changes no code.
 
 Batch 1's runs, before and after the fit, are in batch-1/outputs.txt and batch-1/log.md.
+§7 is the step after the tollgate, from fc1058b to 39af7c6.
 
 ## 1. The whole native suite, before and after
 
@@ -229,3 +230,95 @@ Run 48811145108 on feb3b16 (the review's closure): every job passed, on g++ 13.3
   wasm / build and smoke test: success
   wasm / the release's files, downloaded: success
 The run on the pack's commit, the branch's last, is in the pull request's checks.
+
+## 7. After the tollgate
+
+The tollgate's defects were closed in 118e892 (tests and a header comment) and 39af7c6
+(ARCHITECTURE.md and README.md); neither changes a line under src/. Both compilers were built
+fresh at 39af7c6, in build-t8tg-final-gcc and -clang, and compared with fresh builds at fc1058b,
+in build-t8tg-base-gcc and -clang. Each compiler is compared with its own baseline.
+
+| | before (fc1058b) | after (39af7c6) |
+|---|---|---|
+| ctest, g++ | 26/26 passed | 26/26 passed |
+| ctest, clang | 26/26 passed | 26/26 passed |
+| doctest, g++ | 204 cases, 4,209,914 assertions, 0 failed | 206 cases, 4,209,931 assertions, 0 failed |
+| doctest, clang | 204 cases, 4,209,914 assertions, 0 failed | 206 cases, 4,209,931 assertions, 0 failed |
+
+The ctest entries are the 26 of §1, unchanged. The two new cases, both in the svi-fit suite:
+  quotes that stop short of a slice's vertex fix its volatilities, not its five numbers
+  below a floor of zero on a, a best fit without a least total variance above zero is refused
+4,209,931 = 4,209,914 + 9 in the two new cases + 8 in "every refusal of an expiry, at its
+boundary", which now also prices at each refused expiry. Sharing T7's checks with the
+surface's tests changed the count by none. No case was renamed.
+
+Every line of the whole binary's output, before and after, on each compiler:
+  - every line printed from outside tests/test_svi.cpp: identical, line numbers included;
+  - every line printed from tests/test_svi.cpp: the same text, in the same order; all 102
+    moved, listed below;
+  - new: the two cases' lines, below, and doctest's closing counts.
+
+What the two new cases print (g++; clang prints the same text, the first at line 3730, the
+last line of its MESSAGE):
+  tests/test_svi.cpp:3728: MESSAGE: an exact slice whose vertex is beyond every quote, each quoted volatility: worst 2.22e-16 against 1e-09 at [vertex beyond the quotes] k=-0.40000000000000002
+      the five numbers, scaled, reported and not held: worst 2e-08 at [vertex beyond the quotes] rho=-0.59999999999999998
+  tests/test_svi.cpp:3774: MESSAGE: a straight line in total variance, at and above the forward: at the defaults a 0, b 0.50135584, rho 0.999, m -0.00943308854, sigma 0.005, on its limits: rho, sigma, a floor, largest error 0.000675122857; with a floor of -1, -0.05 or -0.001, refused
+Each prints the same with the svi-fit suite run alone, on both compilers: both format their
+figures in streams of their own.
+
+The lines from tests/test_svi.cpp, before → after. Clang reports a MESSAGE that spans lines
+at its last line, g++ at its first, so the two lists differ where a MESSAGE spans lines.
+
+gcc, 102 lines:
+  444→481, 456→493, 460→497, 467→504, 471→508, 478→515, 482→519, 511→548, 516→553,
+  531→568, 534→571, 559→596, 601→638, 613→650, 613→650, 613→650, 613→650, 613→650,
+  613→650, 613→650, 613→650, 613→650, 613→650, 613→650, 613→650, 613→650, 613→650,
+  613→650, 613→650, 613→650, 613→650, 613→650, 615→652, 620→657, 649→686, 656→693,
+  690→727, 694→731, 711→748, 803→840, 864→901, 803→840, 864→901, 803→840, 864→901,
+  803→840, 864→901, 803→840, 864→901, 868→905, 887→924, 1141→1178, 1303→1330,
+  1320→1347, 1361→1388, 1660→1687, 1676→1703, 1679→1706, 1694→1721, 1698→1725,
+  1714→1741, 1718→1745, 1754→1781, 1759→1786, 1768→1795, 1771→1798, 1790→1817,
+  1798→1825, 1809→1836, 1812→1839, 1828→1855, 1832→1859, 1861→1888, 1865→1892,
+  1976→2003, 2119→2146, 2156→2183, 2184→2211, 2244→2271, 2666→2685, 2689→2708,
+  2694→2713, 2743→2762, 2746→2765, 2771→2790, 2771→2790, 2778→2797, 2809→2828,
+  2817→2836, 2857→2876, 2862→2881, 2892→2911, 2896→2915, 2960→2979, 3045→3064,
+  3067→3086, 3132→3151, 3192→3211, 3459→3481, 3499→3521, 3529→3551, 3663→3671
+clang, 102 lines:
+  444→481, 457→494, 460→497, 467→504, 471→508, 478→515, 482→519, 512→549, 516→553,
+  531→568, 534→571, 560→597, 601→638, 613→650, 613→650, 613→650, 613→650, 613→650,
+  613→650, 613→650, 613→650, 613→650, 613→650, 613→650, 613→650, 613→650, 613→650,
+  613→650, 613→650, 613→650, 613→650, 613→650, 616→653, 620→657, 651→688, 656→693,
+  690→727, 694→731, 712→749, 803→840, 865→902, 803→840, 865→902, 803→840, 865→902,
+  803→840, 865→902, 803→840, 865→902, 868→905, 887→924, 1141→1178, 1308→1335,
+  1320→1347, 1362→1389, 1660→1687, 1676→1703, 1679→1706, 1695→1722, 1698→1725,
+  1715→1742, 1718→1745, 1756→1783, 1759→1786, 1768→1795, 1771→1798, 1795→1822,
+  1798→1825, 1809→1836, 1812→1839, 1829→1856, 1832→1859, 1862→1889, 1865→1892,
+  1977→2004, 2119→2146, 2161→2188, 2184→2211, 2247→2274, 2666→2685, 2691→2710,
+  2694→2713, 2743→2762, 2746→2765, 2773→2792, 2773→2792, 2778→2797, 2814→2833,
+  2817→2836, 2859→2878, 2862→2881, 2893→2912, 2896→2915, 2962→2981, 3045→3064,
+  3070→3089, 3132→3151, 3196→3215, 3459→3481, 3500→3522, 3529→3551, 3667→3675
+
+Lines whose digits depend on which cases ran before them (tollgate.md §4). Each suite run
+alone with g++, against the whole binary, at 39af7c6: seventeen lines differ, and each
+differs only in how many digits its figures print. Line numbers are after the tollgate's.
+  tests/test_minimise.cpp:121   3.42e-11 and 4.65e-11, alone 3.42162e-11 and 4.64581e-11
+  tests/test_minimise.cpp:133   3e-11, alone 3.00084e-11
+  tests/test_minimise.cpp:205   4.52e-11, alone 4.51722e-11
+  tests/test_minimise.cpp:348   3.61e-10, alone 3.61376e-10
+  tests/test_rng.cpp:230        [1.26e-05, 1], alone [1.25798e-05, 0.999998]
+  tests/test_svi.cpp:548        2.22e-16, alone 2.22045e-16
+  tests/test_svi.cpp:596        1.12 ulps, alone 1.125 ulps
+  tests/test_svi.cpp:901        three lines: 1.11e-16, 1.77e-16 and 3.53e-16, alone
+                                1.11022e-16, 1.76659e-16 and 3.53317e-16
+  tests/test_svi.cpp:1817       0.0239, alone 0.0239374
+  tests/test_svi.cpp:1855       5.55e-17, alone 5.55112e-17
+  tests/test_svi.cpp:2003       0.000837 and 0.000724, alone 0.000836563 and 0.000723681
+  tests/test_svi.cpp:2183       0.00134 at m 0.0473, alone 0.00134356 at m 0.0472915, and the
+                                line's later figures
+  tests/test_svi.cpp:2828       3.23e-13, alone 3.22908e-13
+  tests/test_svi.cpp:2979       8.45e-16, alone 8.45372e-16
+  tests/test_tridiagonal.cpp:190  1.25e-05, alone 1.25499e-05
+The same comparison at fc1058b gives the same seventeen lines, at their old numbers.
+tests/test_tridiagonal.cpp:506 also differs between the two captures, only in its em dash: the
+whole binary's output was captured through a PowerShell job, which re-encodes it. Its figure,
+{?}0.0198, is the same in both; the message sets its own precision.

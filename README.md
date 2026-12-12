@@ -99,6 +99,7 @@ Milestones are ticked in `ROADMAP.md` when their tollgate passes.
 | T5 — architecture write-up, `v1.0.0` | passed — [evidence](docs/evidence/T5/) |
 | T6 — what the demos need from the browser build, `v1.1.0` | passed — [evidence](docs/evidence/T6/) |
 | T7 — the SVI slice | passed — [evidence](docs/evidence/T7/) |
+| T8 — the fit and the surface | passed — [evidence](docs/evidence/T8/) |
 
 ## Layout
 
