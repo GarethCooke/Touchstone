@@ -2,7 +2,13 @@
 // call, many points in one call, and many points as many calls each handed a
 // slice of one array, the way a hedge sample hands over one path's spots at a
 // time. Beside them, what the argument clone costs for a slice, a whole array
-// and a plain array, since that is where a slice's cost would hide.
+// and a plain array, since that is where a slice's cost would hide. Then the
+// volatility surface's two redraws, as the calls a demo makes: one slice's six
+// arrays at 401 values of k from -1 to 1 and its butterfly test; and the fit of
+// each of the generated market's four expiries, the butterfly test of the
+// surface at each, and its calendar test. The market's forwards and k are
+// formed once, outside the timed calls; the slice is the module's fit of the
+// one-year expiry.
 //
 //   node wasm/timing.mjs
 //
@@ -10,6 +16,7 @@
 // Each figure is the median of `runs` timed runs after one untimed one; the
 // spread is printed beside it. One machine's numbers: nothing here is asserted.
 
+import { readFileSync } from 'node:fs'
 import { cpus, totalmem } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -97,3 +104,32 @@ for (const [label, value, count] of [
 ]) {
   report(label, time(() => { for (let r = 0; r < count; r++) structuredClone(value) }), count)
 }
+
+console.log()
+const fixture = (path) => JSON.parse(readFileSync(resolve(root, path), 'utf8'))
+const market = fixture(`golden/${fixture('golden/svi_fit_touchstone.json').market}`)
+const quoted = { spot: market.market.spot, rate: market.market.rate, dividendYield: market.market.dividend_yield }
+const expiries = market.market.expiry_days.map((days) => {
+  const quotes = market.quotes.filter((quote) => quote.expiry_days === days)
+  const expiryYears = quotes[0].expiry_years
+  const forward = touchstone.forward(quoted, expiryYears)
+  return {
+    expiryYears,
+    ks: touchstone.logStrikeOverForward(quotes.map((quote) => quote.strike), forward),
+    vols: quotes.map((quote) => quote.vol)
+  }
+})
+const oneYear = expiries.find((e) => e.expiryYears === 1)
+const oneYearSlice = touchstone.sviFit(oneYear.ks, oneYear.vols, oneYear.expiryYears).slice
+const ks = Float64Array.from({ length: 401 }, (_, i) => -1 + i / 200)
+
+report('D12: sviSlice at 401 k, and sviButterflyTest', time(() => {
+  touchstone.sviSlice(oneYearSlice, ks)
+  touchstone.sviButterflyTest(oneYearSlice)
+}))
+
+report('D13: sviFit x4, sviSurfaceButterflyTest x4, sviCalendarTest', time(() => {
+  const surface = { slices: expiries.map((e) => touchstone.sviFit(e.ks, e.vols, e.expiryYears).slice) }
+  for (const s of surface.slices) touchstone.sviSurfaceButterflyTest(surface, s.expiryYears)
+  touchstone.sviCalendarTest(surface)
+}))
