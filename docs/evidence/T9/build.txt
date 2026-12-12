@@ -1,0 +1,149 @@
+# T9 · build
+
+This machine: Windows 11 Pro 10.0.26300. §1 and §2 are fresh builds: a new build directory each,
+configured and built from nothing at 50ba9cb, the review's closure and the last commit with code
+in it. The evidence pack's own commit changes no code. Build type RelWithDebInfo, generator
+Ninja. Warnings are errors in both, as CMakeLists.txt has them, except the two kinds noted for
+clang.
+
+## 1. g++ 15.2.0 (MinGW-Builds)
+
+  cmake -S . -B build-t9-final-gcc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        -DCMAKE_CXX_COMPILER=g++
+  cmake --build build-t9-final-gcc
+
+  [60/60] Linking CXX executable tests\touchstone_tests.exe
+  warnings: 0
+  exit 0
+
+The same 60 steps as main's build at 11ae702 (build-t9-base-gcc: 60 steps, 0 warnings).
+
+## 2. clang++ 22.1.7
+
+  cmake -S . -B build-t9-final-clang -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        -DCMAKE_CXX_COMPILER=clang++
+        "-DCMAKE_CXX_FLAGS=--target=x86_64-w64-mingw32 -Wno-error=c2y-extensions -Wno-error=#warnings"
+        -DCMAKE_EXE_LINKER_FLAGS=-pthread
+  cmake --build build-t9-final-clang
+
+  [60/60] Linking CXX executable tests\touchstone_tests.exe
+  warnings: 1133 (1113 -Wc2y-extensions, 20 -W#warnings); 0 name src/ or include/
+  exit 0
+
+The two -Wno-error flags are this machine's, as at T7 and T8: clang 22 against MinGW's libstdc++
+warns on <ciso646> (-W#warnings), and on doctest's __COUNTER__ (-Wc2y-extensions). main's build
+at 11ae702 gave 1120 of the same two kinds; the 13 more are __COUNTER__ in the checks the tests
+gained. CI's clang 18 has neither and builds with every warning an error (§5).
+
+## 3. The library itself
+
+git diff 11ae702 50ba9cb -- include src prints nothing. The ten object files of the library,
+built at -O3 from 11ae702 and from this branch, are byte-identical (timing.txt §3).
+
+## 4. WebAssembly
+
+  source /c/local/emsdk/emsdk_env.sh
+  CMAKE_GENERATOR=Ninja wasm/build.sh
+
+emcc 6.0.13 (e13ee988ce3d87a738dd8f3661d02223308c412a), -O3. Node v24.13.1 for the smoke test.
+wasm/build.sh's table, this branch and main (11ae702, built the same way); bytes:
+
+                               .wasm      .mjs     total gzip -9 total
+  this branch
+  catching on (shipped)       389889     31085    420974        137861
+  catching off                319889     31688    351577        123826
+  main, 11ae702
+  catching on (shipped)       185674     29191    214865         69556
+  catching off                143402     29794    173196         60540
+
+  budget                                          500000
+
+The shipped pair is 420,974 bytes against main's 214,865 and the budget of 500,000: 79,026
+bytes under it. Built with exception catching off it would be 351,577. Where the 206,109
+bytes more come from is §6.
+
+sha256, this machine's build:
+  3eb224fe8b98128a5535c2fcb59fb3f9e4518739faa55581b5f0640c74c9f05b  touchstone.wasm
+  aa2d235b7287e36a23866a78e8079865ca21b674581ec52604fb5d4d5dfe2c0f  touchstone.mjs
+  ed47d935aa8c165e4737a5afd573022bbb829c95d2400db9711a5418ea17a47f  touchstone.wasm, catching off
+  2f35d626773f8a5fa6cfa03c27dc5f66d1694d1444cba0424ecb0b25fd7a6e42  touchstone.mjs, catching off
+
+CI's artifact touchstone-wasm, runs 49029845847 (695072c) and 49033201307 (50ba9cb), SHA256SUMS:
+  99ba1c57ab5cbd64033b432d8127635e0b8057cece45c44eaa5b0bc3cc5b2536  touchstone.mjs
+  3eb224fe8b98128a5535c2fcb59fb3f9e4518739faa55581b5f0640c74c9f05b  touchstone.wasm
+
+The .wasm is the same bytes here and in CI. The .mjs differs by two bytes, at two line ends:
+wasm/errors.post.js, which the link appends, is checked out on this machine with CRLF line ends
+(its attribute is text=auto; git ls-files --eol shows i/lf w/crlf), and on CI's Linux with LF.
+CI's 31,083 bytes are this build's 31,085 less the two carriage returns. The difference is the
+checkout's, not the build's, and predates T9.
+
+The version follows from CMakeLists.txt by itself (brief section G.1):
+
+  CMakeLists.txt:            project(touchstone VERSION 1.2.0 ...)
+  this build, in Node:       touchstone.version = 1.2.0
+  CI's artifact, 49033201307: touchstone.version = 1.2.0
+  the smoke test:            ✔ the module says which version of the library it is: the project's
+
+## 5. CI
+
+Every push of m/T9 ran the six jobs of .github/workflows/ci.yml and wasm.yml, all passing:
+
+  run          commit   gcc  clang  asan + ubsan  golden file  wasm build and smoke  downloaded
+  49026043167  2df2e1c  ok   ok     ok            ok           ok                    ok
+  49027323787  5ba81a7  ok   ok     ok            ok           ok                    ok
+  49028482345  b61bc0a  ok   ok     ok            ok           ok                    ok
+  49029845847  695072c  ok   ok     ok            ok           ok                    ok
+  49033201307  50ba9cb  ok   ok     ok            ok           ok                    ok
+
+2df2e1c is the record's commit before it was amended to carry CI's bytes (tests.txt §3). The
+run on the evidence pack's own commit is reported in summary.md and in the pull request.
+
+## 6. What the shipped module links (brief section G.2)
+
+Method: docs/briefs/third-party-notices.md's, the link run again with the linker's trace. From
+build-wasm, the link command in build.ninja for touchstone.mjs, with its LINK_FLAGS
+(-fwasm-exceptions -lembind -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createTouchstone
+-sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0
+--post-js=wasm/errors.post.js), and -v -Wl,--trace added, written to a separate output. The
+relinked .wasm and .mjs are byte-identical to the shipped ones, so the trace is of the build
+that ships.
+
+Libraries given to wasm-ld (-v): embind-rtti, GL-getprocaddr, al, html5, stubs, noexit, c,
+dlmalloc, clang_rt.builtins-legacysjlj, c++-legacyexcept, c++abi-legacyexcept,
+unwind-legacyexcept, sockets.
+
+Archive members the link took (--trace), this branch and main (11ae702, relinked the same way,
+its .wasm reproduced byte for byte, sha256 69a33646...):
+
+  archive                              this branch   main
+  libc.a (musl, Emscripten's libc)             156     85
+  libclang_rt.builtins-legacysjlj.a             18     18
+  libc++-legacyexcept.a                         13      4
+  libc++abi-legacyexcept.a                      12     12
+  libtouchstone.a                               10      7
+  libdlmalloc.a                                  2      2
+  libunwind-legacyexcept.a                       1      1
+  libstubs.a                                     1      1
+  libembind-rtti.a                               1      1
+  libnoexit.a                                    1      -
+
+GL-getprocaddr, al, html5 and sockets are given and contribute nothing, here and at main.
+
+What THIRD-PARTY-NOTICES.md names: Emscripten's runtime and embind, musl, libc++, libc++abi,
+libunwind, compiler-rt and dlmalloc. Every archive above that contributes is one of those:
+libc is musl and Emscripten's; libnoexit and libstubs are Emscripten's system library;
+clang_rt.builtins is compiler-rt. libnoexit is the one archive main did not take, and it is
+Emscripten's own, under the file's first entry. The build links nothing the file does not name,
+so the file does not change.
+
+The growth, by the members' names: libc++ gains ios, ios.instantiations, locale and six members
+they use (call_once, error_category, exception, functional, memory, system_error),
+and libc's 71 more are mostly locale, wide-character and stdio members (setlocale, newlocale,
+strftime, the isw* family, fopen and its kin). Those are what a std::ostringstream brings in,
+and src/svi_surface.cpp has the library's only one, in number(), which writes a double into a
+refusal's message. libtouchstone's three more members are svi.cpp.o, svi_fit.cpp.o and
+svi_surface.cpp.o; minimise.hpp is header-only. The size is within the budget; nothing was
+done to reduce it.
+
+Logs (this session's scratch, not committed): the relink's -v and --trace output, and main's.

@@ -1,0 +1,101 @@
+# T9 · diff
+
+git diff --stat 11ae702 50ba9cb: from the commit m/T9 branched from, main at 11ae702, to the review's
+closure, the last commit with code in it. The evidence pack's own commit adds only files under
+docs/evidence/T9/. Nothing under include/ or src/ changes: git diff 11ae702 50ba9cb -- include src
+prints nothing.
+
+ .github/workflows/ci.yml            |  23 ++
+ ARCHITECTURE.md                     | 120 ++++++---
+ CMakeLists.txt                      |   2 +-
+ README.md                           |  41 +++-
+ bench/timing.cpp                    |  43 +++-
+ docs/briefs/T9-binding.md           | 443 +++++++++++++++++++++++++++++++++
+ docs/evidence/T5/claims.md          |   8 +-
+ docs/evidence/T8/claims.md          |   8 +-
+ docs/evidence/T9/claims.md          |  97 ++++++++
+ golden/README.md                    |  17 +-
+ golden/SVI-SCHEMA.md                | 130 +++++++++-
+ golden/svi-known-answers.json       | 744 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ golden/svi_fit_touchstone.json      | 154 ++++++++++++
+ golden/verify_svi_fit.py            |  26 +-
+ golden/verify_svi_fit_touchstone.py | 147 +++++++++++
+ tests/CMakeLists.txt                |   4 +-
+ tests/doctest_main.cpp              |  34 ++-
+ tests/json_file.cpp                 |  53 ++++
+ tests/json_file.hpp                 |   7 +
+ tests/svi_fit_record.hpp            |  17 ++
+ tests/test_american.cpp             |  47 ++--
+ tests/test_bump_greeks.cpp          |   8 +-
+ tests/test_implied_vol.cpp          |  22 +-
+ tests/test_paths.cpp                |   8 +-
+ tests/test_pde.cpp                  |  17 +-
+ tests/test_rng.cpp                  |  21 +-
+ tests/test_svi.cpp                  | 708 +++++++++++++++++++++++++++++++++++++++--------------
+ tests/test_tridiagonal.cpp          |   8 +-
+ wasm/binding.cpp                    | 479 ++++++++++++++++++++++++++++++++++--
+ wasm/smoke.test.mjs                 | 395 +++++++++++++++++++++++++++++-
+ wasm/timing.mjs                     |  38 ++-
+ 31 files changed, 3525 insertions(+), 344 deletions(-)
+
+By commit:
+
+c735035 Tests: each message formats its own figures
+   docs/evidence/T5/claims.md |  8 ++++----
+   docs/evidence/T8/claims.md |  8 ++++----
+   tests/test_american.cpp    | 47 ++++++++++++++++++++++++-----------------------
+   tests/test_bump_greeks.cpp |  8 +++++---
+   tests/test_implied_vol.cpp | 22 ++++++++++++----------
+   tests/test_paths.cpp       |  8 +++++---
+   tests/test_pde.cpp         | 17 ++++++++++-------
+   tests/test_rng.cpp         | 21 +++++++++++++--------
+   tests/test_tridiagonal.cpp |  8 +++++---
+   9 files changed, 82 insertions(+), 65 deletions(-)
+
+5ba81a7 SVI fit: a record of the library's own fit of the generated market
+   .github/workflows/ci.yml            |  23 +++
+   docs/briefs/T9-binding.md           | 443 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+   golden/README.md                    |   8 +-
+   golden/SVI-SCHEMA.md                | 122 +++++++++++++++-
+   golden/svi_fit_touchstone.json      | 152 +++++++++++++++++++
+   golden/verify_svi_fit.py            |  26 +++-
+   golden/verify_svi_fit_touchstone.py | 147 +++++++++++++++++++
+   tests/CMakeLists.txt                |   3 +-
+   tests/doctest_main.cpp              |  34 ++++-
+   tests/json_file.cpp                 |  53 +++++++
+   tests/json_file.hpp                 |   7 +
+   tests/svi_fit_record.hpp            |  17 +++
+   tests/test_svi.cpp                  | 231 +++++++++++++++++++++++++++++
+   13 files changed, 1252 insertions(+), 14 deletions(-)
+
+b61bc0a WebAssembly: the volatility surface, bound
+   golden/README.md               |  15 +-
+   golden/SVI-SCHEMA.md           |  18 +-
+   golden/svi-known-answers.json  | 658 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+   golden/svi_fit_touchstone.json |   4 +-
+   tests/CMakeLists.txt           |   3 +-
+   tests/test_svi.cpp             | 450 ++++++++++++++++++++++++------------------
+   wasm/binding.cpp               | 479 +++++++++++++++++++++++++++++++++++++++++---
+   wasm/smoke.test.mjs            | 368 +++++++++++++++++++++++++++++++++-
+   8 files changed, 1759 insertions(+), 236 deletions(-)
+
+14696dc Timings: the surface's entry points, natively and through the module
+   bench/timing.cpp | 43 ++++++++++++++++++++++++++++++++++++++++---
+   wasm/timing.mjs  | 38 +++++++++++++++++++++++++++++++++++++-
+   2 files changed, 77 insertions(+), 4 deletions(-)
+
+695072c Touchstone 1.2.0: the volatility surface, in the library and the module
+   ARCHITECTURE.md            | 120 +++++++++++++++++++++++++++++++++++++++++++++++------------------
+   CMakeLists.txt             |   2 +-
+   README.md                  |  41 +++++++++++++++-------
+   docs/evidence/T9/claims.md |  97 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+   4 files changed, 213 insertions(+), 47 deletions(-)
+
+50ba9cb Tests: the record's tolerances held, and g, the density, the wing slopes and the fit's report checked through the module
+   golden/README.md              |   2 +-
+   golden/svi-known-answers.json | 108 +++++++++++++++++++++++++++++++++++++++++++++++++++++++-------
+   tests/test_svi.cpp            |  67 +++++++++++++++++++++++++++++++++-----
+   wasm/smoke.test.mjs           |  29 ++++++++++++++++-
+   4 files changed, 185 insertions(+), 21 deletions(-)
+
+git diff 11ae702 50ba9cb -- include src | wc -l: 0
