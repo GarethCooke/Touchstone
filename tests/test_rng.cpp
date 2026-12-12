@@ -272,9 +272,10 @@ TEST_SUITE("rng")
             // cost, and what this bound allows.
             CHECK(relative <= 8.0 * eps);
         }
-        MESSAGE(std::scientific << std::setprecision(3) << "AS241 worst relative error "
-                                << worst << " over " << std::size(references)
-                                << " reference values");
+        std::ostringstream report;
+        report << std::scientific << std::setprecision(3) << "AS241 worst relative error " << worst
+               << " over " << std::size(references) << " reference values";
+        MESSAGE(report.str());
     }
 
     TEST_CASE("AS241 round-trips through N(x)")
@@ -312,9 +313,11 @@ TEST_SUITE("rng")
             CHECK(relative <= round_trip_tolerance(x));
         }
 
-        MESSAGE(std::scientific << std::setprecision(3) << "round trip over " << checked
-                                << " values of p from 1e-300 to 0.5: worst error is "
-                                << worst_ratio << " of its bound, at p = " << worst_at);
+        std::ostringstream report;
+        report << std::scientific << std::setprecision(3) << "round trip over " << checked
+               << " values of p from 1e-300 to 0.5: worst error is " << worst_ratio
+               << " of its bound, at p = " << worst_at;
+        MESSAGE(report.str());
     }
 
     TEST_CASE("AS241 is monotone, odd, and clamped where docs/rng.md says")
@@ -403,8 +406,10 @@ TEST_SUITE("rng")
                 worst = std::max(worst, std::abs(correlation(samples[i], samples[j])));
             }
         }
-        MESSAGE(std::scientific << std::setprecision(3) << "worst |correlation| over " << pairs
-                                << " stream pairs: " << worst << ", bound " << bound);
+        std::ostringstream report;
+        report << std::scientific << std::setprecision(3) << "worst |correlation| over " << pairs
+               << " stream pairs: " << worst << ", bound " << bound;
+        MESSAGE(report.str());
         CHECK(worst <= bound);
     }
 }

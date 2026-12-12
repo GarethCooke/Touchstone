@@ -579,10 +579,11 @@ TEST_SUITE("pde")
             const double error = grid_error(a, b, row.market);
             worst.observe(error, row);
         }
-        MESSAGE("two unrelated grids over " << rows << " rows: worst difference scaled by "
-                                            << "max(|other|, S) is " << std::scientific
-                                            << std::setprecision(3) << worst.value() << "\n    at "
-                                            << worst.at());
+        std::ostringstream report;
+        report << "two unrelated grids over " << rows << " rows: worst difference scaled by "
+               << "max(|other|, S) is " << std::scientific << std::setprecision(3) << worst.value()
+               << "\n    at " << worst.at();
+        MESSAGE(report.str());
         CHECK(worst.value() < 1e-4);
     }
 }
@@ -664,9 +665,11 @@ TEST_SUITE("pde")
                              touchstone::testing::scaled_error(values[i], exact, at_node.spot));
             ++compared;
         }
-        MESSAGE("grid solution against the closed form at " << compared
-                << " nodes within three total volatilities of the spot: worst scaled by "
-                << "max(V, S) " << std::scientific << std::setprecision(3) << worst);
+        std::ostringstream report;
+        report << "grid solution against the closed form at " << compared
+               << " nodes within three total volatilities of the spot: worst scaled by "
+               << "max(V, S) " << std::scientific << std::setprecision(3) << worst;
+        MESSAGE(report.str());
         // Measured at 8.8e-7 with the default grid; the bound is that rounded up
         // by about three, as elsewhere in this suite.
         CHECK(compared > 400u);

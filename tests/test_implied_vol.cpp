@@ -381,10 +381,11 @@ TEST_SUITE("implied-vol")
             worst.observe(error, row);
         }
 
-        MESSAGE("with one Newton step allowed: " << fell_back << " of " << rows
-                                                 << " rows finished in Brent; worst scaled reprice "
-                                                 << std::scientific << std::setprecision(3) << worst.value()
-                                                 << "\n    at " << worst.at());
+        std::ostringstream report;
+        report << "with one Newton step allowed: " << fell_back << " of " << rows
+               << " rows finished in Brent; worst scaled reprice " << std::scientific
+               << std::setprecision(3) << worst.value() << "\n    at " << worst.at();
+        MESSAGE(report.str());
         CHECK(fell_back > rows * 9 / 10);
         // Brent alone, on one iteration of Newton's budget, still round-trips
         // inside the criterion.
@@ -610,12 +611,13 @@ TEST_SUITE("implied-vol-safeguarded")
         walk(file.cases);
         walk(file.edge_cases);
 
-        MESSAGE("safeguarded price round trip over "
-                << rows << " rows\n    worst scaled |repriced - golden|  " << std::scientific
-                << std::setprecision(3) << worst.value() << "   (criterion 1e-8)\n    not converged "
-                << not_converged << ", rows that bisected " << bisected
-                << ", worst iteration count " << worst_iterations << "\n    worst at "
-                << worst.at() << ", status " << worst_status);
+        std::ostringstream report;
+        report << "safeguarded price round trip over " << rows
+               << " rows\n    worst scaled |repriced - golden|  " << std::scientific
+               << std::setprecision(3) << worst.value() << "   (criterion 1e-8)\n    not converged "
+               << not_converged << ", rows that bisected " << bisected << ", worst iteration count "
+               << worst_iterations << "\n    worst at " << worst.at() << ", status " << worst_status;
+        MESSAGE(report.str());
 
         CHECK(not_converged == 0u);
         CHECK_MESSAGE(worst.value() <= 1e-8, worst.at());
