@@ -10,6 +10,7 @@
 
 #include "errors.hpp"
 #include "json_file.hpp"
+#include "svi_fit_record.hpp"
 
 #include <touchstone/black_scholes.hpp>
 #include <touchstone/normal.hpp>
@@ -3772,5 +3773,235 @@ TEST_SUITE("svi-fit")
                << to_string(held.report.on_limit) << ", largest error " << held.report.max_error
                << "; with a floor of -1, -0.05 or -0.001, refused";
         MESSAGE(fitted.str());
+    }
+}
+
+// --- The record of the library's own fit ------------------------------------------
+//
+// What the fit returns for each expiry of the market at the default settings, and
+// the joined surface between expiries, as one build wrote it to
+// `golden/svi_fit_touchstone.json` (`--write-fit-record`, in `doctest_main.cpp`).
+// It is the library's own answer, not an oracle's: every build is held to it at
+// the tolerance the record states, never to the bit, because a fit is where a
+// search stopped.
+
+#ifndef TOUCHSTONE_SVI_FIT_RECORD_PATH
+#error "TOUCHSTONE_SVI_FIT_RECORD_PATH must name golden/svi_fit_touchstone.json; tests/CMakeLists defines it."
+#endif
+
+namespace {
+
+constexpr const char* record_schema = "touchstone/golden/svi_fit_touchstone@1";
+
+/// How far a build's fitted volatility may be from the record's. Two native
+/// builds' fits of this market were measured 9.7e-11 apart in volatility, and
+/// 1.4e-8 apart in the five numbers, which are reported and not held.
+constexpr double record_tolerance = 1e-8;
+
+/// Where the record reads the joined surface: an expiry between each pair of the
+/// market's, at three `k`.
+constexpr int between_days[] = {136, 273, 547};
+constexpr double between_ks[] = {-0.3, 0.0, 0.25};
+
+/// Each limit the fit names, under the record's name for it.
+struct Limit {
+    const char* name;
+    bool SviFitLimits::*field;
+};
+constexpr Limit limits[] = {{"rho", &SviFitLimits::rho},
+                            {"left_wing", &SviFitLimits::left_wing},
+                            {"right_wing", &SviFitLimits::right_wing},
+                            {"sigma", &SviFitLimits::sigma},
+                            {"a_floor", &SviFitLimits::a_floor},
+                            {"a_ceiling", &SviFitLimits::a_ceiling},
+                            {"flat", &SviFitLimits::flat}};
+
+/// The compiler and the platform that built this executable, as the record
+/// names its writer.
+constexpr const char* this_compiler =
+#if defined(__clang__)
+    "clang " __clang_version__;
+#elif defined(__GNUC__)
+    "g++ " __VERSION__;
+#else
+    "an unnamed compiler";
+#endif
+
+constexpr const char* this_platform =
+#if defined(__linux__)
+    "Linux";
+#elif defined(_WIN32)
+    "Windows";
+#elif defined(__APPLE__)
+    "macOS";
+#else
+    "an unnamed platform";
+#endif
+
+/// The market file's name, as the files that read it name it.
+std::string market_file_name()
+{
+    const std::string path = touchstone::testing::fixture_path("TOUCHSTONE_HESTON_QUOTES_PATH",
+                                                               TOUCHSTONE_HESTON_QUOTES_PATH);
+    return path.substr(path.find_last_of("/\\") + 1);
+}
+
+/// The keys of a block's first row, in order: the block's fields.
+nlohmann::ordered_json keys_of(const nlohmann::ordered_json& rows)
+{
+    nlohmann::ordered_json keys = nlohmann::ordered_json::array();
+    for (const auto& [key, value] : rows.front().items()) {
+        keys.push_back(key);
+    }
+    return keys;
+}
+
+const nlohmann::json& fit_record_file()
+{
+    static const nlohmann::json record = [] {
+        using touchstone::testing::fixture_path;
+        nlohmann::json document = touchstone::testing::read_json(
+            fixture_path("TOUCHSTONE_SVI_FIT_RECORD_PATH", TOUCHSTONE_SVI_FIT_RECORD_PATH),
+            "fit record");
+        touchstone::testing::require_schema(document, record_schema, "fit record");
+        return document;
+    }();
+    return record;
+}
+
+}  // namespace
+
+nlohmann::ordered_json touchstone::testing::fit_record()
+{
+    using nlohmann::ordered_json;
+    ordered_json slices = ordered_json::array();
+    ordered_json fits = ordered_json::array();
+    for (std::size_t i = 0; i < market_expiries().size(); ++i) {
+        const MarketExpiry& expiry = market_expiries()[i];
+        const SviFit& found = market_fits()[i];
+        ordered_json row{{"expiry_days", expiry.days}, {"expiry_years", found.slice.expiry_years}};
+        for (const Parameter& p : parameters) {
+            row[p.name] = found.slice.*(p.field);
+        }
+        row["max_error"] = found.report.max_error;
+        row["rms_error"] = found.report.rms_error;
+        ordered_json on_limit = ordered_json::object();
+        for (const Limit& limit : limits) {
+            on_limit[limit.name] = found.report.on_limit.*(limit.field);
+        }
+        row["on_limit"] = on_limit;
+        slices.push_back(row);
+        for (const double strike : expiry.strikes) {
+            const double k = touchstone::log_strike_over_forward(strike, expiry.forward);
+            fits.push_back(ordered_json{{"expiry_days", expiry.days},
+                                        {"strike", strike},
+                                        {"k", k},
+                                        {"vol", touchstone::vol(found.slice, k)}});
+        }
+    }
+
+    const SviSurface surface = fitted_surface();
+    ordered_json between = ordered_json::array();
+    for (const int days : between_days) {
+        const double years = days / days_per_year;
+        for (const double k : between_ks) {
+            between.push_back(ordered_json{{"expiry_days", days},
+                                           {"expiry_years", years},
+                                           {"k", k},
+                                           {"vol", touchstone::vol(surface, k, years)}});
+        }
+    }
+
+    return ordered_json{
+        {"schema", record_schema},
+        {"writer", "tests/touchstone_tests --write-fit-record=<path>"},
+        {"documentation", "golden/SVI-SCHEMA.md"},
+        {"market", market_file_name()},
+        {"answer",
+         "The library's own: fit_svi_slice of each expiry's quotes at SviFitSettings{}, the "
+         "library's defaults, and the volatility of the surface those slices join into. Not "
+         "an oracle's."},
+        {"compiler", this_compiler},
+        {"platform", this_platform},
+        {"conventions",
+         {{"expiry_years", "expiry_days / 365"},
+          {"k", "ln(strike / forward), by log_strike_over_forward, at the market file's forward"},
+          {"vol", "Black volatility, annualised, as a decimal"},
+          {"a, b, rho, m, sigma", "the fitted slice, the library's SviSlice"},
+          {"max_error, rms_error", "the fit's report: the largest and the root-mean-square "
+                                   "|fitted vol - quoted vol|, the mean over n quotes"},
+          {"on_limit", "the fit's report: whether the slice sits on each of its limits"}}},
+        {"tolerances",
+         {{"fitted_vol", record_tolerance},
+          {"note", "A build's fitted volatility, at each quote and between expiries, is held to "
+                   "this file's vol within fitted_vol, as an absolute difference in "
+                   "volatility. The fit is a search's stopping point: no build is required to "
+                   "write these bytes."}}},
+        {"fields", {{"slices", keys_of(slices)}, {"fits", keys_of(fits)}, {"between", keys_of(between)}}},
+        {"counts", {{"slices", slices.size()}, {"fits", fits.size()}, {"between", between.size()}}},
+        {"slices", slices},
+        {"fits", fits},
+        {"between", between},
+    };
+}
+
+TEST_SUITE("svi-fit")
+{
+    TEST_CASE("this build's fit of the market against the record of the library's own")
+    {
+        const nlohmann::json& record = fit_record_file();
+        CHECK(record.at("market").get<std::string>() == market_file_name());
+        const double tolerance = record.at("tolerances").at("fitted_vol").get<double>();
+
+        Worst at_quotes;
+        Worst five;
+        std::size_t row = 0;
+        const nlohmann::json& fits = record.at("fits");
+        const nlohmann::json& slices = record.at("slices");
+        REQUIRE(slices.size() == market_expiries().size());
+        for (std::size_t i = 0; i < market_expiries().size(); ++i) {
+            const MarketExpiry& expiry = market_expiries()[i];
+            const SviFit& found = market_fits()[i];
+            const std::string label = std::to_string(expiry.days) + "d";
+            const nlohmann::json& recorded = slices.at(i);
+            REQUIRE(recorded.at("expiry_days").get<int>() == expiry.days);
+            SviSlice theirs{};
+            for (const Parameter& p : parameters) {
+                theirs.*(p.field) = recorded.at(p.name).get<double>();
+            }
+            observe_parameters(five, label, found.slice, theirs);
+            for (const double strike : expiry.strikes) {
+                REQUIRE(row < fits.size());
+                const nlohmann::json& quote = fits.at(row++);
+                REQUIRE(quote.at("expiry_days").get<int>() == expiry.days);
+                REQUIRE(quote.at("strike").get<double>() == strike);
+                const double ours = touchstone::vol(
+                    found.slice, touchstone::log_strike_over_forward(strike, expiry.forward));
+                at_quotes.observe(std::abs(ours - quote.at("vol").get<double>()),
+                                  Where{label, strike, "K"});
+            }
+        }
+        CHECK(row == fits.size());
+        CHECK(at_quotes.value() <= tolerance);
+
+        Worst between;
+        const SviSurface surface = fitted_surface();
+        for (const nlohmann::json& point : record.at("between")) {
+            const double years = point.at("expiry_years").get<double>();
+            const double k = point.at("k").get<double>();
+            between.observe(std::abs(touchstone::vol(surface, k, years) - point.at("vol").get<double>()),
+                            Where{std::to_string(point.at("expiry_days").get<int>()) + "d", k});
+        }
+        CHECK(record.at("between").size() == std::size(between_days) * std::size(between_ks));
+        CHECK(between.value() <= tolerance);
+
+        std::ostringstream reported;
+        reported << std::setprecision(3) << "\n    the five numbers, scaled, reported and not held: worst "
+                 << five.value() << " at " << five.at() << "\n    the record written by "
+                 << record.at("compiler").get<std::string>() << " on "
+                 << record.at("platform").get<std::string>();
+        MESSAGE(report("fitted vol against the record at the market's quotes", at_quotes, tolerance)
+                << "\n    " << report("the joined surface's vol between expiries", between, tolerance)
+                << reported.str());
     }
 }

@@ -1,7 +1,8 @@
 # `golden/` — committed known answers
 
 Everything the C++ tests compare against that was produced somewhere other than this
-library. Eight files, eight different origins, and the difference matters when one of them
+library — and one that was: the record of the library's own fit, which the other builds of it
+are held to. Nine files, nine different origins, and the difference matters when one of them
 disagrees with the code.
 
 | File | Origin | Read by | Documented in |
@@ -14,6 +15,7 @@ disagrees with the code.
 | `rng-known-answers.json` | Copied from `touchstone-learn`, where the TypeScript implementation generated it at L0 | `tests/test_rng.cpp` | [`../docs/rng.md`](../docs/rng.md) §5 |
 | `paths-known-answers.json` | Generated here by `generate_paths.py`: `docs/rng.md` and the path sampling of the tutorial's `paths.ts`, which was retired at v1.1.0, transcribed into plain Python independently of the C++, checked against `rng-known-answers.json` before it writes | `tests/test_paths.cpp`; the tutorial's tests, since L5 | the generator's docstring, and the file's own `tolerance` and rule fields |
 | `normal-known-answers.json` | Computed at 60 decimal digits with mpmath and rounded once; written here from the references `tests/test_normal.cpp` held in its source, so that the smoke test reads the same numbers; 23 further rows for N, at `x = -t·sqrt(2)` for `t` from −26 to 26, were computed the same way | `tests/test_normal.cpp`; `wasm/smoke.test.mjs` | the file's own `references` and `tolerance_rule` fields |
+| `svi_fit_touchstone.json` | Written by this library's test executable on request (`touchstone_tests --write-fit-record=<path>`), as CI's gcc job on Linux returns it: the library's own fit of the generated market at its default settings, and the surface it joins into. Not an oracle's | `tests/test_svi.cpp`, suite `svi-fit` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
 
 A failure against the first means this library disagrees with QuantLib. A failure against the
 second means it disagrees with three lattices by more than they disagree with each other —
@@ -30,7 +32,9 @@ and the browser would draw different numbers from the same seed, which is the on
 shared generator exists to prevent. A failure against the seventh means a path drawn
 here and a path drawn by a demo have parted company, which is the same failure one step
 further along. A failure against the eighth means `N(x)` or the density has lost accuracy,
-in the module or out of it.
+in the module or out of it. A failure against the ninth means a build's fit of the generated
+market, or the surface it joins into, is more than 10⁻⁸ in volatility from the build that wrote
+the record: two builds of one library no longer agree.
 
 ## Provenance of the RNG copy
 
