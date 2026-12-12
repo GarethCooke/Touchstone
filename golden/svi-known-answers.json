@@ -1,8 +1,8 @@
 {
   "schema": "touchstone/golden/svi-known-answers@1",
-  "references": "Known answers for the SVI butterfly scan, the calendar scan and the surface's join between expiries, each from a transcription into Python with scipy's brentq of the equations the library implements (Gatheral and Jacquier's 2.1 and 3.1, the scan, and the join in total variance), independent of this library. Reference values, not the output of the code under test, except where a pair's tolerance says it is held to a coarser figure. The native tests in tests/test_svi.cpp and the module's smoke test in wasm/smoke.test.mjs both read them from here. The two fit refusals are cases, not answers: quotes the fit refuses and the words of its refusal.",
+  "references": "Known answers for the SVI butterfly scan, the calendar scan and the surface's join between expiries, each from a transcription into Python with scipy's brentq of the equations the library implements (Gatheral and Jacquier's 2.1 and 3.1, the scan, and the join in total variance), independent of this library. Each butterfly scan's wing slopes are b (1 - rho) and b (1 + rho) of its slices, and g and the density at each point of the join are equation 2.1 and g exp(-d_-^2 / 2) / sqrt(2 pi w) at that point's total variance, slope and curvature, formed at fifty digits. Reference values, not the output of the code under test, except where a pair's tolerance says it is held to a coarser figure. The native tests in tests/test_svi.cpp and the module's smoke test in wasm/smoke.test.mjs both read them from here. The two fit refusals are cases, not answers: quotes the fit refuses and the words of its refusal.",
   "conventions": "A slice is written a, b, rho, m, sigma and expiry_years, or by the label of a slice of golden/svi_slice.json, at its own expiry_days / 365 unless expiry_years is given. The surface marked fitted is the four expiries of the market in golden/heston_quotes_quantlib_2026-12-10.json, each fitted at the default settings, as golden/svi_fit.json fits them. Expiries in days are over 365. Verdicts are written as the module names them. Every scan here is at the default settings.",
-  "tolerance_rule": "scaled error, as golden/SCHEMA.md defines it: absolute below 1 and relative above. Each stretch's ends and each least value to known_answer_tolerance, unless a pair states its own; where each least value was found, to location_tolerance, absolute; whether an end is the range's, and the verdict, exactly. The join's four numbers at each point to join.tolerance.",
+  "tolerance_rule": "scaled error, as golden/SCHEMA.md defines it: absolute below 1 and relative above. Each stretch's ends, each least value and each wing slope to known_answer_tolerance, unless a pair states its own; where each least value was found, to location_tolerance, absolute; whether an end is the range's, whether a wing is too steep, and the verdict, exactly. The join's six numbers at each point to join.tolerance.",
   "known_answer_tolerance": 1e-09,
   "location_tolerance": 1e-12,
   "butterfly_scans": [
@@ -20,6 +20,10 @@
           "upper_is_range_end": false
         }
       ],
+      "left_wing_slope": 0.09237139999999999,
+      "right_wing_slope": 0.1738286,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "negativeDensity"
     },
     {
@@ -42,6 +46,10 @@
           "upper_is_range_end": false
         }
       ],
+      "left_wing_slope": 0.3,
+      "right_wing_slope": 0.3,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "negativeDensity"
     },
     {
@@ -58,6 +66,10 @@
           "upper_is_range_end": false
         }
       ],
+      "left_wing_slope": 0.15000000000000002,
+      "right_wing_slope": 0.05,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "negativeDensity"
     },
     {
@@ -74,6 +86,10 @@
           "upper_is_range_end": true
         }
       ],
+      "left_wing_slope": 0.5,
+      "right_wing_slope": 2.0,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": true,
       "verdict": "wingTooSteep"
     },
     {
@@ -90,6 +106,10 @@
           "upper_is_range_end": true
         }
       ],
+      "left_wing_slope": 1.0,
+      "right_wing_slope": 3.0,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": true,
       "verdict": "wingTooSteep"
     },
     {
@@ -106,6 +126,10 @@
           "upper_is_range_end": true
         }
       ],
+      "left_wing_slope": 1.0,
+      "right_wing_slope": 4.0,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": true,
       "verdict": "wingTooSteep"
     },
     {
@@ -115,6 +139,10 @@
       "least_g": 1.0,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.0,
+      "right_wing_slope": 0.0,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -124,6 +152,10 @@
       "least_g": 0.27364516927653576,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.034,
+      "right_wing_slope": 0.006000000000000001,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -133,6 +165,10 @@
       "least_g": 0.2774429372919099,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.061250000000000006,
+      "right_wing_slope": 0.00875,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -144,6 +180,10 @@
       "least_g": 0.31713525830578737,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.081,
+      "right_wing_slope": 0.008999999999999998,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -153,6 +193,10 @@
       "least_g": 0.35573235659593033,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.10855,
+      "right_wing_slope": 0.021449999999999997,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -162,6 +206,10 @@
       "least_g": 0.2916450721457252,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.08,
+      "right_wing_slope": 0.08,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -171,6 +219,10 @@
       "least_g": 0.2603120582896223,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.15000000000000002,
+      "right_wing_slope": 0.05,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -180,6 +232,10 @@
       "least_g": 0.25647936582079167,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.0015,
+      "right_wing_slope": 0.0005,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -189,6 +245,10 @@
       "least_g": 0.46884796244729815,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.30000000000000004,
+      "right_wing_slope": 0.1,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -198,6 +258,10 @@
       "least_g": 0.2485410746078907,
       "least_g_at": 2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.0010000000000000009,
+      "right_wing_slope": 0.199,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     },
     {
@@ -207,6 +271,10 @@
       "least_g": 0.2485410746078907,
       "least_g_at": -2.5,
       "negative_stretches": [],
+      "left_wing_slope": 0.199,
+      "right_wing_slope": 0.0010000000000000009,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
       "verdict": "noneFound"
     }
   ],
@@ -494,7 +562,9 @@
         "total_variance": 0.022081502429541967,
         "vol": 0.24343963478687644,
         "slope": -0.04659882502147612,
-        "curvature": 0.004942860466869597
+        "curvature": 0.004942860466869597,
+        "g": 0.4448598151388984,
+        "density": 0.180307402781761
       },
       {
         "expiry_days": 136,
@@ -503,7 +573,9 @@
         "total_variance": 0.009142292311778407,
         "vol": 0.15664066910962543,
         "slope": -0.029682635824101147,
-        "curvature": 0.2823989211503927
+        "curvature": 0.2823989211503927,
+        "g": 1.1170514525105053,
+        "density": 4.655425552416923
       },
       {
         "expiry_days": 136,
@@ -512,7 +584,9 @@
         "total_variance": 0.008053128121697763,
         "vol": 0.1470141991046444,
         "slope": 0.005351244041239414,
-        "curvature": 0.016464494755550785
+        "curvature": 0.016464494755550785,
+        "g": 0.8481175674354318,
+        "density": 0.06861023731562543
       },
       {
         "expiry_days": 273,
@@ -521,7 +595,9 @@
         "total_variance": 0.0435432131328446,
         "vol": 0.24128223403239624,
         "slope": -0.06903328342438211,
-        "curvature": 0.008784093874484422
+        "curvature": 0.008784093874484422,
+        "g": 0.5576671669331615,
+        "density": 0.43830958294443484
       },
       {
         "expiry_days": 273,
@@ -530,7 +606,9 @@
         "total_variance": 0.024002494114944255,
         "vol": 0.1791402989571487,
         "slope": -0.054265942659794314,
-        "curvature": 0.17805421616832298
+        "curvature": 0.17805421616832298,
+        "g": 1.0581713237859902,
+        "density": 2.71665725290727
       },
       {
         "expiry_days": 273,
@@ -539,7 +617,9 @@
         "total_variance": 0.01658476518040169,
         "vol": 0.14890859711964738,
         "slope": -0.00922288255291195,
-        "curvature": 0.1251845288906221
+        "curvature": 0.1251845288906221,
+        "g": 1.2051632370652976,
+        "density": 0.4995634605393533
       },
       {
         "expiry_days": 547,
@@ -548,7 +628,9 @@
         "total_variance": 0.08249917741128965,
         "vol": 0.23462677879834676,
         "slope": -0.08885579972606704,
-        "curvature": 0.01540828633497602
+        "curvature": 0.01540828633497602,
+        "g": 0.6862707732310364,
+        "density": 0.6352666466587922
       },
       {
         "expiry_days": 547,
@@ -557,7 +639,9 @@
         "total_variance": 0.056977370957121326,
         "vol": 0.19498624335926584,
         "slope": -0.07887267437286574,
-        "curvature": 0.06759349058332595
+        "curvature": 0.06759349058332595,
+        "g": 1.0061124590967145,
+        "density": 1.6695993618853386
       },
       {
         "expiry_days": 547,
@@ -566,7 +650,9 @@
         "total_variance": 0.04088205620566132,
         "vol": 0.16516542322584293,
         "slope": -0.04419957415386323,
-        "curvature": 0.17911679286466956
+        "curvature": 0.17911679286466956,
+        "g": 1.366040630682584,
+        "density": 1.1018666490077393
       }
     ]
   },

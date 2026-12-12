@@ -466,6 +466,7 @@ test('the fit of each of the market\'s expiries: against the native library\'s r
   let worstQuoted = 0
   let worstQuantLib = 0
   let worstFive = 0
+  let worstReport = 0
   let quotes = 0
   marketExpiries.forEach((e, i) => {
     const found = marketFits()[i]
@@ -484,6 +485,9 @@ test('the fit of each of the market\'s expiries: against the native library\'s r
     })
     const slice = sviRecord.slices.find((row) => row.expiry_days === e.days)
     for (const field of ['a', 'b', 'rho', 'm', 'sigma']) worstFive = Math.max(worstFive, scaledError(found.slice[field], slice[field]))
+    // The report's two errors are differences of the volatilities held here, so they are held as those are.
+    for (const field of ['max_error', 'rms_error']) worstReport = Math.max(worstReport, Math.abs(found.report[camel(field)] - slice[field]))
+    assert.deepEqual(found.report.onLimit, camelObject(slice.on_limit), `${e.days}d: the limits the fit sits on`)
     assert.equal(found.slice.expiryYears, e.expiryYears)
   })
   assert.equal(quotes, sviRecord.counts.fits)
@@ -497,12 +501,15 @@ test('the fit of each of the market\'s expiries: against the native library\'s r
 
   assert.ok(worst <= tolerance, `fitted vol ${worst} from the record's, against ${tolerance}`)
   assert.ok(worstBetween <= tolerance, `vol between expiries ${worstBetween} from the record's, against ${tolerance}`)
+  assert.ok(worstReport <= tolerance, `the report's errors ${worstReport} from the record's, against ${tolerance}`)
   assert.ok(worstQuoted <= quotedTolerance, `fitted vol ${worstQuoted} from a quote, against ${quotedTolerance}`)
   assert.ok(worstQuantLib <= quantLibTolerance, `fitted vol ${worstQuantLib} from QuantLib's, against ${quantLibTolerance}`)
   console.log(`# sviFit: ${quotes} quotes; against the record (${sviRecord.compiler}, ${sviRecord.platform}) worst ${worst}` +
     ` and ${worstBetween} at ${sviRecord.between.length} points between expiries, against ${tolerance};` +
     ` against the quotes ${worstQuoted} (${quotedTolerance}); against QuantLib's fit ${worstQuantLib} (${quantLibTolerance});` +
     ` the five numbers, scaled, reported and not held: worst ${worstFive}`)
+  console.log(`# sviFit's report: maxError and rmsError against the record's, worst ${worstReport} against ${tolerance};` +
+    ` onLimit the record's at each of ${marketExpiries.length} expiries`)
 })
 
 test('each of the market\'s quotes, repriced from the module\'s fitted surface', () => {
@@ -529,8 +536,16 @@ test('the butterfly test\'s known answers, of slices and of a surface between ex
     assert.equal(got.verdict, known.verdict, what)
     scans++
   }
+  let worstWing = 0
   for (const known of sviKnown.butterfly_scans) {
-    for (const label of known.labels) check(touchstone.sviButterflyTest(namedSlice(label)), known, label)
+    for (const label of known.labels) {
+      const got = touchstone.sviButterflyTest(namedSlice(label))
+      check(got, known, label)
+      for (const side of ['left', 'right']) {
+        worstWing = Math.max(worstWing, scaledError(got[`${side}WingSlope`], known[`${side}_wing_slope`]))
+        assert.equal(got[`${side}WingTooSteep`], known[`${side}_wing_too_steep`], `${label}: ${side} wing too steep`)
+      }
+    }
   }
   const between = sviKnown.butterfly_between_expiries
   const surface = knownSurface(between.surface)
@@ -538,7 +553,9 @@ test('the butterfly test\'s known answers, of slices and of a surface between ex
     check(touchstone.sviSurfaceButterflyTest(surface, point.expiry_years), point, `${point.expiry_days}d`)
   }
   assert.ok(worst <= tolerance, `worst ${worst} against ${tolerance}`)
+  assert.ok(worstWing <= tolerance, `a wing's slope ${worstWing} from its known answer, against ${tolerance}`)
   console.log(`# sviButterflyTest and sviSurfaceButterflyTest: ${scans} scans against the known answers, worst ${worst} against ${tolerance}`)
+  console.log(`# sviButterflyTest's wing slopes: ${scans - between.points.length} slices against the known answers, worst ${worstWing} against ${tolerance}`)
 })
 
 test('the calendar test\'s known answers, on surfaces that pass and surfaces built to fail', () => {
@@ -561,6 +578,12 @@ test('the calendar test\'s known answers, on surfaces that pass and surfaces bui
       worst = Math.max(worst, knownStretches(pair.negativeStretches, expected.negative_stretches))
       assert.equal(pair.laterLeftWingFlatter, expected.later_left_wing_flatter, what)
       assert.equal(pair.laterRightWingFlatter, expected.later_right_wing_flatter, what)
+      // Each slice's wing slopes are its butterfly test's, which the known answers hold.
+      for (const [when, slice] of [['earlier', surface.slices[i]], ['later', surface.slices[i + 1]]]) {
+        const alone = touchstone.sviButterflyTest(slice)
+        assert.equal(pair[`${when}LeftWingSlope`], alone.leftWingSlope, `${what}: the ${when} left wing`)
+        assert.equal(pair[`${when}RightWingSlope`], alone.rightWingSlope, `${what}: the ${when} right wing`)
+      }
       pairs++
     })
     assert.equal(got.verdict, known.verdict, known.surface)
@@ -573,14 +596,18 @@ test('the join\'s known answers, through sviSurface', () => {
   const { join } = sviKnown
   const surface = knownSurface(join.surface)
   let worst = 0
+  let worstButterfly = 0
   for (const point of join.points) {
     const columns = touchstone.sviSurface(surface, [point.k], point.expiry_years)
     for (const field of ['total_variance', 'vol', 'slope', 'curvature']) {
       worst = Math.max(worst, scaledError(columns[camel(field)][0], point[field]))
     }
+    for (const field of ['g', 'density']) worstButterfly = Math.max(worstButterfly, scaledError(columns[field][0], point[field]))
   }
   assert.ok(worst <= join.tolerance, `worst ${worst} against ${join.tolerance}`)
+  assert.ok(worstButterfly <= join.tolerance, `g and the density: worst ${worstButterfly} against ${join.tolerance}`)
   console.log(`# the join: ${join.points.length} points, four numbers each, worst scaled error ${worst} against ${join.tolerance}`)
+  console.log(`# the join's g and density: ${join.points.length} points, worst scaled error ${worstButterfly} against ${join.tolerance}`)
 })
 
 test('at a slice\'s expiry the surface is the slice, exactly; a surface of one slice is the slice', () => {

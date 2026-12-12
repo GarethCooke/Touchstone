@@ -32,6 +32,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #ifndef TOUCHSTONE_SVI_SLICE_PATH
@@ -323,6 +324,10 @@ struct KnownScan {
     double least_g{};
     double least_g_at{};
     std::vector<NegativeStretch> stretches;
+    double left_wing_slope{};
+    double right_wing_slope{};
+    bool left_wing_too_steep{};
+    bool right_wing_too_steep{};
     ButterflyVerdict verdict{};
 };
 
@@ -404,6 +409,10 @@ const std::vector<KnownScan>& known_scans()
             read.push_back(KnownScan{j.at("labels").get<std::vector<std::string>>(),
                                      j.at("least_g").get<double>(), j.at("least_g_at").get<double>(),
                                      read_stretches(j.at("negative_stretches")),
+                                     j.at("left_wing_slope").get<double>(),
+                                     j.at("right_wing_slope").get<double>(),
+                                     j.at("left_wing_too_steep").get<bool>(),
+                                     j.at("right_wing_too_steep").get<bool>(),
                                      read_butterfly_verdict(j.at("verdict"))});
         }
         return read;
@@ -440,13 +449,15 @@ double check_stretches(const std::vector<NegativeStretch>& got,
 }
 
 /// The report agrees with a known answer: each stretch's ends and the least `g`
-/// to `known_answer_tolerance`, and the rest exactly. Returns the worst of those
-/// differences.
+/// to `known_answer_tolerance`, and the rest but the wings' slopes exactly.
+/// Returns the worst of those differences.
 double check_scan(const ButterflyTestReport& got, const KnownScan& expected)
 {
     double worst = check_known(got.least_g, expected.least_g);
     CHECK(std::abs(got.least_g_at - expected.least_g_at) <= location_tolerance());
     worst = std::max(worst, check_stretches(got.negative_stretches, expected.stretches));
+    CHECK(got.left_wing_too_steep == expected.left_wing_too_steep);
+    CHECK(got.right_wing_too_steep == expected.right_wing_too_steep);
     CHECK(to_string(got.verdict) == to_string(expected.verdict));
     return worst;
 }
@@ -779,6 +790,7 @@ TEST_SUITE("svi-butterfly")
     {
         std::size_t held = 0;
         Worst worst;
+        Worst wings;
         for (const KnownScan& expected : known_scans()) {
             for (const std::string& label : expected.labels) {
                 CAPTURE(label);
@@ -788,12 +800,23 @@ TEST_SUITE("svi-butterfly")
                 CHECK(got.scanned.upper == 2.5);
                 CHECK(got.scanned.points == 2001);
                 worst.observe(check_scan(got, expected), Where{label, got.least_g_at});
+                wings.observe(check_known(got.left_wing_slope, expected.left_wing_slope),
+                              Where{label, got.left_wing_slope, "left wing slope"});
+                wings.observe(check_known(got.right_wing_slope, expected.right_wing_slope),
+                              Where{label, got.right_wing_slope, "right wing slope"});
                 ++held;
             }
         }
         CHECK(held == slice_file().slices.size());
         MESSAGE(report("the scan's least g and stretch ends against the known answers", worst,
                        known_answer_tolerance()));
+        // The known slopes are formed as the library forms them, so the worst is
+        // likely zero, which has no place to report.
+        std::ostringstream slopes;
+        slopes << std::setprecision(3) << "the scan's wing slopes against the known answers: "
+               << 2 * held << " slopes, worst " << wings.value() << " against "
+               << known_answer_tolerance() << (wings.at().empty() ? "" : " at " + wings.at());
+        MESSAGE(slopes.str());
     }
 
     TEST_CASE("the symmetric slice's least g is the same at both ends, and the first is reported")
@@ -2799,27 +2822,35 @@ TEST_SUITE("svi-surface")
     TEST_CASE("the join's known answers on the reference surface")
     {
         // From a transcription of the join into Python, independent of this
-        // library, at `k` of −0.3, 0 and 0.25 and three expiries between the slices.
+        // library, at `k` of −0.3, 0 and 0.25 and three expiries between the slices;
+        // `g` and the density from those points' total variance and derivatives.
         const nlohmann::json& join = known_answers().at("join");
         const double tolerance = join.at("tolerance").get<double>();
         const SviSurface surface = calendar_surface(join.at("surface").get<std::string>());
         Worst worst;
+        Worst butterflied;
         for (const auto& row : join.at("points")) {
             const double t = row.at("expiry_years").get<double>();
             const double k = row.at("k").get<double>();
             const TotalVariance at = touchstone::total_variance(surface, k, t);
+            const touchstone::Butterfly fly = touchstone::butterfly(surface, k, t);
             const std::string label = std::to_string(row.at("expiry_days").get<int>()) + "d";
-            for (const auto& [got, field] :
-                 {std::pair{at.value, "total_variance"}, std::pair{touchstone::vol(surface, k, t), "vol"},
-                  std::pair{at.slope, "slope"}, std::pair{at.curvature, "curvature"}}) {
+            for (const auto& [got, field, into] :
+                 {std::tuple{at.value, "total_variance", &worst},
+                  std::tuple{touchstone::vol(surface, k, t), "vol", &worst},
+                  std::tuple{at.slope, "slope", &worst}, std::tuple{at.curvature, "curvature", &worst},
+                  std::tuple{fly.g, "g", &butterflied}, std::tuple{fly.density, "density", &butterflied}}) {
                 const double error = scaled_error(got, row.at(field).get<double>());
                 CAPTURE(label);
                 CAPTURE(k);
+                CAPTURE(field);
                 CHECK(error <= tolerance);
-                worst.observe(error, Where{label, k});
+                into->observe(error, Where{label, k});
             }
         }
         MESSAGE(report("the join against its known answers, scaled", worst, tolerance));
+        MESSAGE(report("g and the density of the join against their known answers, scaled",
+                       butterflied, tolerance));
     }
 
     TEST_CASE("the slope and the curvature between expiries against differences of the value")
@@ -4013,9 +4044,16 @@ TEST_SUITE("svi-fit")
     {
         const nlohmann::json& record = fit_record_file();
         CHECK(record.at("market").get<std::string>() == market_file_name());
-        const double tolerance = record.at("tolerances").at("fitted_vol").get<double>();
+        // The module's smoke test holds its fits to the record's tolerances, so this
+        // holds them to the ones this file writes and holds every build to.
+        const nlohmann::json& tolerances = record.at("tolerances");
+        CHECK(tolerances.at("fitted_vol").get<double>() == record_tolerance);
+        CHECK(tolerances.at("quoted_vol").get<double>() == quoted_vol_tolerance);
+        CHECK(tolerances.at("repriced").get<double>() == repriced_tolerance);
+        constexpr double tolerance = record_tolerance;
 
         Worst at_quotes;
+        Worst errors;
         Worst five;
         std::size_t row = 0;
         const nlohmann::json& fits = record.at("fits");
@@ -4032,6 +4070,17 @@ TEST_SUITE("svi-fit")
                 theirs.*(p.field) = recorded.at(p.name).get<double>();
             }
             observe_parameters(five, label, found.slice, theirs);
+            // The report's two errors are differences of the volatilities held
+            // below, so they are held as those are.
+            errors.observe(std::abs(found.report.max_error - recorded.at("max_error").get<double>()),
+                           Where{label, found.report.max_error, "max_error"});
+            errors.observe(std::abs(found.report.rms_error - recorded.at("rms_error").get<double>()),
+                           Where{label, found.report.rms_error, "rms_error"});
+            for (const Limit& limit : limits) {
+                CAPTURE(limit.name);
+                CHECK(found.report.on_limit.*(limit.field)
+                      == recorded.at("on_limit").at(limit.name).get<bool>());
+            }
             for (const double strike : expiry.strikes) {
                 REQUIRE(row < fits.size());
                 const nlohmann::json& quote = fits.at(row++);
@@ -4045,6 +4094,8 @@ TEST_SUITE("svi-fit")
         }
         CHECK(row == fits.size());
         CHECK(at_quotes.value() <= tolerance);
+        CHECK(errors.value() <= tolerance);
+        MESSAGE(report("the fit's max_error and rms_error against the record's", errors, tolerance));
 
         Worst between;
         const SviSurface surface = fitted_surface();
