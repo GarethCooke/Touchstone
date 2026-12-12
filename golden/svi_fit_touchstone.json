@@ -16,7 +16,9 @@
   },
   "tolerances": {
     "fitted_vol": 1e-08,
-    "note": "A build's fitted volatility, at each quote and between expiries, is held to this file's vol within fitted_vol, as an absolute difference in volatility. The fit is a search's stopping point: no build is required to write these bytes."
+    "quoted_vol": 0.001,
+    "repriced": 0.02,
+    "note": "A build's fitted volatility, at each quote and between expiries, is held to this file's vol within fitted_vol, as an absolute difference in volatility. The fit is a search's stopping point: no build is required to write these bytes. quoted_vol and repriced are what tests/test_svi.cpp holds every build's fit to, written here for the module's smoke test: each fitted volatility within quoted_vol of its quote, and each quote's price from the fitted surface within repriced of its own, on a spot of 100."
   },
   "fields": {
     "slices": [

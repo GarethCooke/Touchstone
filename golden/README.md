@@ -2,20 +2,21 @@
 
 Everything the C++ tests compare against that was produced somewhere other than this
 library — and one that was: the record of the library's own fit, which the other builds of it
-are held to. Nine files, nine different origins, and the difference matters when one of them
+are held to. Ten files, ten different origins, and the difference matters when one of them
 disagrees with the code.
 
 | File | Origin | Read by | Documented in |
 |---|---|---|---|
 | `bs_vanilla.json` | Generated here by `generate_bs_vanilla.py` from QuantLib-Python (constitution I4: the oracle, never a dependency) | `tests/test_closed_form.cpp`, `tests/test_parity.cpp`, and from T3 `test_pde.cpp`, `test_implied_vol.cpp`, `test_bump_greeks.cpp`, `test_three_way.cpp` | [`SCHEMA.md`](SCHEMA.md) |
 | `american_vanilla.json` | Generated here by `generate_american_vanilla.py` from QuantLib-Python: three lattices, and what they disagreed by | `tests/test_american.cpp` | [`AMERICAN-SCHEMA.md`](AMERICAN-SCHEMA.md) |
-| `svi_slice.json` | Generated here by `generate_svi_slice.py` from QuantLib-Python's `SviSmileSection`: raw SVI slice volatilities | `tests/test_svi.cpp` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
-| `heston_quotes_quantlib_2026-12-10.json` | Generated here by `generate_heston_quotes.py` from QuantLib-Python: a Heston model's out-of-the-money mid quotes, the market every Part 4 page fits; generated, not market data | `tests/test_svi.cpp`, for its market and its forwards, and in its suite `svi-fit` for its quotes | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
-| `svi_fit.json` | Generated here by `generate_svi_fit.py` from QuantLib-Python's `SviInterpolatedSmileSection`: QuantLib's own SVI fit of each expiry of the generated market, vega weighting off | `tests/test_svi.cpp`, suite `svi-fit` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
+| `svi_slice.json` | Generated here by `generate_svi_slice.py` from QuantLib-Python's `SviSmileSection`: raw SVI slice volatilities | `tests/test_svi.cpp`; `wasm/smoke.test.mjs` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
+| `heston_quotes_quantlib_2026-12-10.json` | Generated here by `generate_heston_quotes.py` from QuantLib-Python: a Heston model's out-of-the-money mid quotes, the market every Part 4 page fits; generated, not market data | `tests/test_svi.cpp`, for its market and its forwards, and in its suite `svi-fit` for its quotes; `wasm/smoke.test.mjs` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
+| `svi_fit.json` | Generated here by `generate_svi_fit.py` from QuantLib-Python's `SviInterpolatedSmileSection`: QuantLib's own SVI fit of each expiry of the generated market, vega weighting off | `tests/test_svi.cpp`, suite `svi-fit`; `wasm/smoke.test.mjs` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
 | `rng-known-answers.json` | Copied from `touchstone-learn`, where the TypeScript implementation generated it at L0 | `tests/test_rng.cpp` | [`../docs/rng.md`](../docs/rng.md) §5 |
 | `paths-known-answers.json` | Generated here by `generate_paths.py`: `docs/rng.md` and the path sampling of the tutorial's `paths.ts`, which was retired at v1.1.0, transcribed into plain Python independently of the C++, checked against `rng-known-answers.json` before it writes | `tests/test_paths.cpp`; the tutorial's tests, since L5 | the generator's docstring, and the file's own `tolerance` and rule fields |
 | `normal-known-answers.json` | Computed at 60 decimal digits with mpmath and rounded once; written here from the references `tests/test_normal.cpp` held in its source, so that the smoke test reads the same numbers; 23 further rows for N, at `x = -t·sqrt(2)` for `t` from −26 to 26, were computed the same way | `tests/test_normal.cpp`; `wasm/smoke.test.mjs` | the file's own `references` and `tolerance_rule` fields |
-| `svi_fit_touchstone.json` | Written by this library's test executable on request (`touchstone_tests --write-fit-record=<path>`), as CI's gcc job on Linux returns it: the library's own fit of the generated market at its default settings, and the surface it joins into. Not an oracle's | `tests/test_svi.cpp`, suite `svi-fit` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
+| `svi_fit_touchstone.json` | Written by this library's test executable on request (`touchstone_tests --write-fit-record=<path>`), as CI's gcc job on Linux returns it: the library's own fit of the generated market at its default settings, and the surface it joins into. Not an oracle's | `tests/test_svi.cpp`, suite `svi-fit`; `wasm/smoke.test.mjs` | [`SVI-SCHEMA.md`](SVI-SCHEMA.md) |
+| `svi-known-answers.json` | Transcriptions into Python with scipy's `brentq` of the butterfly scan, the calendar scan and the join between expiries, independent of this library; written here from the known answers `tests/test_svi.cpp` held in its source, so that the smoke test reads the same numbers. With them, the surfaces built to fail, and two sets of quotes the fit refuses with the words of each refusal | `tests/test_svi.cpp`; `wasm/smoke.test.mjs` | the file's own `references`, `conventions` and `tolerance_rule` fields |
 
 A failure against the first means this library disagrees with QuantLib. A failure against the
 second means it disagrees with three lattices by more than they disagree with each other —
@@ -34,7 +35,9 @@ here and a path drawn by a demo have parted company, which is the same failure o
 further along. A failure against the eighth means `N(x)` or the density has lost accuracy,
 in the module or out of it. A failure against the ninth means a build's fit of the generated
 market, or the surface it joins into, is more than 10⁻⁸ in volatility from the build that wrote
-the record: two builds of one library no longer agree.
+the record: two builds of one library no longer agree. A failure against the tenth means a
+scan's verdict, a stretch's ends, a least value or the join between expiries has moved from an
+independent calculation's, in the module or out of it.
 
 ## Provenance of the RNG copy
 

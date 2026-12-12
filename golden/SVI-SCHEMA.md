@@ -456,7 +456,7 @@ tolerance, never to the bit, and a fit differs between builds in its late digits
   "answer":       what the file is the answer of,
   "compiler", "platform":  what wrote it,
   "conventions":  { one line per field, stating its units },
-  "tolerances":   { fitted_vol, note },
+  "tolerances":   { fitted_vol, quoted_vol, repriced, note },
   "fields":       { slices: [ ... ], fits: [ ... ], between: [ ... ] },
   "counts":       { slices, fits, between },
   "slices":       [ 4 rows: one an expiry ],
@@ -503,10 +503,18 @@ Every double is written in the fewest digits that read back as the same double.
 | Name | Value | Compared as |
 |---|---|---|
 | `fitted_vol` | 10⁻⁸ | A build's fitted volatility, at each quote and between expiries, against this file's `vol`, as an absolute difference in volatility. |
+| `quoted_vol` | 0.001 | A build's fitted volatility at each quote against the market file's quoted `vol`, as an absolute difference in volatility. |
+| `repriced` | 0.02 | Each quote's price from the fitted surface against the market file's `price`, on a spot of 100. |
 
-The tests hold every native build to it, and the smoke test holds the WebAssembly module. How
-far a build's five numbers are from the file's is printed and not held: at 91 days the fit sits
-on its limit for `rho`, where a parameter can move a long way for a small change in volatility.
+The tests hold every native build to `fitted_vol`, and the smoke test holds the WebAssembly
+module. How far a build's five numbers are from the file's is printed and not held: the fit
+minimises error in volatility, and two builds 9.7e-11 apart in volatility were 1.4e-8 apart
+in the five numbers, the most in `rho` at 182 days.
+
+`quoted_vol` and `repriced` are the tolerances `tests/test_svi.cpp` holds every native fit to,
+against the market itself rather than against this file. The test executable writes them here
+from its own constants so that the smoke test reads them and does not state them a second
+time.
 
 ## Regenerating and verifying
 

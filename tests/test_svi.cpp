@@ -326,51 +326,97 @@ struct KnownScan {
     ButterflyVerdict verdict{};
 };
 
-/// At the defaults, from a transcription of equations 2.1 and 3.1 into Python
-/// with scipy's `brentq`, independent of this library.
-const std::vector<KnownScan>& known_scans()
+#ifndef TOUCHSTONE_SVI_KNOWN_ANSWERS_PATH
+#error "TOUCHSTONE_SVI_KNOWN_ANSWERS_PATH must name golden/svi-known-answers.json; tests/CMakeLists defines it."
+#endif
+
+/// The known answers of the scans and of the join, in the file the module's smoke
+/// test reads too, so that neither writes them a second time.
+const nlohmann::json& known_answers()
 {
-    static const std::vector<KnownScan> known{
-        {{"vogt"}, -0.03286334036758335, 0.88,
-         {{0.6424078778693806, 1.256912991932128, false, false}}, ButterflyVerdict::NegativeDensity},
-        {{"fails-near-the-money"}, -0.9329902554747604, -0.035,
-         {{-0.2843673807796881, -0.018557738282665378, false, false},
-          {0.018557738282665378, 0.2843673807796881, false, false}},
-         ButterflyVerdict::NegativeDensity},
-        {{"least-variance-1e-8"}, -0.029184898148018418, 0.435,
-         {{0.3487250051005399, 0.5994721912036423, false, false}}, ButterflyVerdict::NegativeDensity},
-        {{"wing-slope-2"}, -0.6192491306647658, 0.47, {{0.21540897227710293, 2.5, false, true}},
-         ButterflyVerdict::WingTooSteep},
-        {{"wing-slope-3"}, -1.2272519816504226, 0.4825, {{0.20187488007766557, 2.5, false, true}},
-         ButterflyVerdict::WingTooSteep},
-        {{"wing-slope-4"}, -2.024880734196155, 0.46, {{0.17228924949230412, 2.5, false, true}},
-         ButterflyVerdict::WingTooSteep},
-        {{"flat"}, 1.0, -2.5, {}, ButterflyVerdict::NoneFound},
-        {{"skew-91d"}, 0.27364516927653576, -2.5, {}, ButterflyVerdict::NoneFound},
-        {{"skew-182d"}, 0.2774429372919099, -2.5, {}, ButterflyVerdict::NoneFound},
-        // The scan depends on neither the forward nor the expiry, so the two
-        // forwards of the edge block have the answer of the slice they copy.
-        {{"skew-365d", "tiny-forward", "large-forward"}, 0.31713525830578737, -2.5, {},
-         ButterflyVerdict::NoneFound},
-        {{"skew-730d"}, 0.35573235659593033, -2.5, {}, ButterflyVerdict::NoneFound},
-        {{"symmetric"}, 0.2916450721457252, -2.5, {}, ButterflyVerdict::NoneFound},
-        {{"sharp-vertex"}, 0.2603120582896223, -2.5, {}, ButterflyVerdict::NoneFound},
-        {{"one-day"}, 0.25647936582079167, -2.5, {}, ButterflyVerdict::NoneFound},
-        {{"ten-years"}, 0.46884796244729815, -2.5, {}, ButterflyVerdict::NoneFound},
-        {{"rho-near-plus-one"}, 0.2485410746078907, 2.5, {}, ButterflyVerdict::NoneFound},
-        {{"rho-near-minus-one"}, 0.2485410746078907, -2.5, {}, ButterflyVerdict::NoneFound},
-    };
-    return known;
+    static const nlohmann::json document = [] {
+        using touchstone::testing::fixture_path;
+        const std::string path = fixture_path("TOUCHSTONE_SVI_KNOWN_ANSWERS_PATH",
+                                              TOUCHSTONE_SVI_KNOWN_ANSWERS_PATH);
+        nlohmann::json read = touchstone::testing::read_json(path, "known-answers file");
+        touchstone::testing::require_schema(read, "touchstone/golden/svi-known-answers@1",
+                                            "known-answers file");
+        return read;
+    }();
+    return document;
 }
 
-constexpr double known_answer_tolerance = 1e-9;
+/// The tolerance every known answer is held to, unless one states its own.
+double known_answer_tolerance()
+{
+    static const double tolerance = known_answers().at("known_answer_tolerance").get<double>();
+    return tolerance;
+}
+
+/// How far from a known answer's the place where a least value was found may be.
+double location_tolerance()
+{
+    static const double tolerance = known_answers().at("location_tolerance").get<double>();
+    return tolerance;
+}
+
+/// A verdict as the known-answers file writes it, which is the module's name for it.
+template <class Verdict>
+Verdict read_verdict(const nlohmann::json& j,
+                     std::initializer_list<std::pair<Verdict, const char*>> names)
+{
+    const std::string name = j.get<std::string>();
+    for (const auto& [verdict, text] : names) {
+        if (name == text) {
+            return verdict;
+        }
+    }
+    throw std::runtime_error("known-answers file: no verdict named '" + name + "'");
+}
+
+ButterflyVerdict read_butterfly_verdict(const nlohmann::json& j)
+{
+    return read_verdict(j, {std::pair{ButterflyVerdict::WingTooSteep, "wingTooSteep"},
+                            std::pair{ButterflyVerdict::NegativeDensity, "negativeDensity"},
+                            std::pair{ButterflyVerdict::NoneFound, "noneFound"}});
+}
+
+std::vector<NegativeStretch> read_stretches(const nlohmann::json& j)
+{
+    std::vector<NegativeStretch> stretches;
+    for (const auto& s : j) {
+        stretches.push_back(NegativeStretch{s.at("lower").get<double>(), s.at("upper").get<double>(),
+                                            s.at("lower_is_range_end").get<bool>(),
+                                            s.at("upper_is_range_end").get<bool>()});
+    }
+    return stretches;
+}
+
+/// At the defaults, from a transcription of equations 2.1 and 3.1 into Python
+/// with scipy's `brentq`, independent of this library. The scan depends on
+/// neither the forward nor the expiry, so the two forwards of the edge block have
+/// the answer of the slice they copy.
+const std::vector<KnownScan>& known_scans()
+{
+    static const std::vector<KnownScan> known = [] {
+        std::vector<KnownScan> read;
+        for (const auto& j : known_answers().at("butterfly_scans")) {
+            read.push_back(KnownScan{j.at("labels").get<std::vector<std::string>>(),
+                                     j.at("least_g").get<double>(), j.at("least_g_at").get<double>(),
+                                     read_stretches(j.at("negative_stretches")),
+                                     read_butterfly_verdict(j.at("verdict"))});
+        }
+        return read;
+    }();
+    return known;
+}
 
 /// Within `known_answer_tolerance` of a known value, scaled as everywhere else.
 /// Returns the scaled difference, for the caller's worst case.
 double check_known(double got, double expected)
 {
     const double error = scaled_error(got, expected);
-    CHECK(error <= known_answer_tolerance);
+    CHECK(error <= known_answer_tolerance());
     return error;
 }
 
@@ -399,7 +445,7 @@ double check_stretches(const std::vector<NegativeStretch>& got,
 double check_scan(const ButterflyTestReport& got, const KnownScan& expected)
 {
     double worst = check_known(got.least_g, expected.least_g);
-    CHECK(std::abs(got.least_g_at - expected.least_g_at) <= 1e-12);
+    CHECK(std::abs(got.least_g_at - expected.least_g_at) <= location_tolerance());
     worst = std::max(worst, check_stretches(got.negative_stretches, expected.stretches));
     CHECK(to_string(got.verdict) == to_string(expected.verdict));
     return worst;
@@ -747,7 +793,7 @@ TEST_SUITE("svi-butterfly")
         }
         CHECK(held == slice_file().slices.size());
         MESSAGE(report("the scan's least g and stretch ends against the known answers", worst,
-                       known_answer_tolerance));
+                       known_answer_tolerance()));
     }
 
     TEST_CASE("the symmetric slice's least g is the same at both ends, and the first is reported")
@@ -900,7 +946,7 @@ TEST_SUITE("svi-butterfly")
             CHECK(to_string(got.verdict) == to_string(ButterflyVerdict::NoneFound));
         }
         MESSAGE("vogt at settings of its own: worst stretch end " << worst << " against "
-                                                                  << known_answer_tolerance);
+                                                                  << known_answer_tolerance());
     }
 
     TEST_CASE("a scanned point where g is exactly zero does not start a stretch")
@@ -1444,6 +1490,12 @@ const std::vector<MarketExpiry>& market_expiries()
     return expiries;
 }
 
+/// How far the fit at the default settings may be from each of the market's
+/// quoted volatilities, and each quote's price from its price off the fitted
+/// surface, on a spot of 100. The record carries both, for the module.
+constexpr double quoted_vol_tolerance = 0.001;
+constexpr double repriced_tolerance = 0.02;
+
 const MarketExpiry& market_expiry(int days)
 {
     for (const MarketExpiry& expiry : market_expiries()) {
@@ -1706,7 +1758,7 @@ TEST_SUITE("svi-fit")
 
     TEST_CASE("the fitted volatility at each of the market's quotes, and the report's sums")
     {
-        constexpr double tolerance = 0.001;
+        constexpr double tolerance = quoted_vol_tolerance;
         std::vector<double> worst;
         for (std::size_t i = 0; i < market_expiries().size(); ++i) {
             const SviFit& found = market_fits()[i];
@@ -2299,12 +2351,14 @@ TEST_SUITE("svi-fit")
         // The search holds sigma as its logarithm.
         CHECK(flat.slice.sigma == std::exp(std::log(defaults.start_sigma.front())));
 
-        const MarketExpiry& expiry = market_expiry(365);
+        const nlohmann::json& cut_short = known_answers().at("fit_refusals").at("cut_short");
+        const MarketExpiry& expiry = market_expiry(cut_short.at("market_expiry_days").get<int>());
         SviFitSettings cut{};
-        cut.search.max_evaluations = 3;
+        cut.search.max_evaluations =
+            cut_short.at("search").at("max_evaluations").get<decltype(cut.search.max_evaluations)>();
+        const std::string cut_message = cut_short.at("message").get<std::string>();
         CHECK_THROWS_WITH_AS((void)fit(market_quotes(expiry), expiry.years, cut),
-                             doctest::Contains("ran out of evaluations before it converged"),
-                             std::runtime_error);
+                             doctest::Contains(cut_message.c_str()), std::runtime_error);
     }
 
     TEST_CASE("the report counts every start, and every evaluation")
@@ -2428,14 +2482,13 @@ struct Surface {
     SviSurface surface;
 };
 
-/// The slice file's four skew slices, each at its own `expiry_days / 365`.
+const SviSurface& calendar_surface(const std::string& label);
+
+/// The slice file's four skew slices, each at its own `expiry_days / 365`, as the
+/// known-answers file names them.
 SviSurface reference_surface()
 {
-    SviSurface surface;
-    for (const char* label : {"skew-91d", "skew-182d", "skew-365d", "skew-730d"}) {
-        surface.slices.push_back(reference(label).slice);
-    }
-    return surface;
+    return calendar_surface("reference");
 }
 
 /// The market's four fits at the default settings.
@@ -2455,11 +2508,6 @@ SviSurface half_and_one(const SviSlice& earlier, const SviSlice& later)
     return SviSurface{{moved_to(earlier, 0.5), moved_to(later, 1.0)}};
 }
 
-const SviSlice crosses_earlier{0.02, 0.1, -0.3, 0.0, 0.1, 0.0};
-const SviSlice crosses_later{0.025, 0.1, -0.3, 0.0, 0.02, 0.0};
-const SviSlice flatter_earlier{0.01, 0.05, 0.0, 0.1, 0.1, 0.0};
-const SviSlice flatter_later{0.2, 0.04, 0.0, 0.1, 0.1, 0.0};
-
 // Slices at the edges of a double, each at an expiry of 1.
 
 /// At `k = 0`, a value of +inf and a slope of +inf: its vertex is far to the left.
@@ -2474,32 +2522,73 @@ const SviSlice overflowing_at_ends{0.5 * largest, 1e308, 0.0, 0.0, 1e-300, 1.0};
 /// One volatility, at the smallest total variance a double holds.
 const SviSlice smallest_level{smallest, 0.0, 0.0, 0.0, 0.1, 1.0};
 
-/// The surfaces the calendar test is held on: the two that pass, and five pairs
-/// built to pass or to fail one way each. Eleven neighbouring pairs in all.
+/// A slice as the known-answers file writes it: five numbers and an expiry, or a
+/// slice of the slice file by its label, at its own expiry unless one is given.
+SviSlice read_known_slice(const nlohmann::json& j)
+{
+    if (j.contains("slice")) {
+        const SviSlice& named = reference(j.at("slice").get<std::string>().c_str()).slice;
+        return j.contains("expiry_years") ? moved_to(named, j.at("expiry_years").get<double>())
+                                          : named;
+    }
+    return SviSlice{j.at("a").get<double>(),     j.at("b").get<double>(),
+                    j.at("rho").get<double>(),   j.at("m").get<double>(),
+                    j.at("sigma").get<double>(), j.at("expiry_years").get<double>()};
+}
+
+/// The surfaces the calendar test is held on, from the known-answers file: the
+/// two that pass, and five pairs built to pass or to fail one way each. Eleven
+/// neighbouring pairs in all.
 const std::vector<Surface>& calendar_surfaces()
 {
-    static const std::vector<Surface> surfaces{
-        {"reference", reference_surface()},
-        {"fitted", fitted_surface()},
-        {"crosses near the money", half_and_one(crosses_earlier, crosses_later)},
-        {"a later wing flatter, nothing on the range",
-         half_and_one(flatter_earlier, flatter_later)},
-        {"later lower everywhere",
-         half_and_one(reference("skew-365d").slice, reference("skew-182d").slice)},
-        {"crosses and runs to the right end",
-         half_and_one({0.02, 0.1, 0.5, 0.0, 0.1, 0.0}, {0.0313, 0.1, -0.5, 0.0, 0.1, 0.0})},
-        {"the same five numbers twice",
-         half_and_one({0.02, 0.08, 0.0, 0.0, 0.15, 0.0}, {0.02, 0.08, 0.0, 0.0, 0.15, 0.0})},
-    };
+    static const std::vector<Surface> surfaces = [] {
+        std::vector<Surface> read;
+        for (const auto& j : known_answers().at("surfaces")) {
+            Surface s{j.at("label").get<std::string>(), {}};
+            if (j.value("fitted", false)) {
+                s.surface = fitted_surface();
+            } else {
+                for (const auto& slice : j.at("slices")) {
+                    s.surface.slices.push_back(read_known_slice(slice));
+                }
+            }
+            read.push_back(std::move(s));
+        }
+        return read;
+    }();
     return surfaces;
+}
+
+/// One of `calendar_surfaces`, by its label.
+const SviSurface& calendar_surface(const std::string& label)
+{
+    for (const Surface& s : calendar_surfaces()) {
+        if (s.label == label) {
+            return s.surface;
+        }
+    }
+    throw std::runtime_error("known-answers file: no surface labelled '" + label + "'");
+}
+
+/// The earlier and the later slice of the pair that crosses near the money, and of
+/// the pair whose later wings are flatter with nothing on the range.
+const SviSlice& crosses_earlier() { return calendar_surface("crosses near the money").slices[0]; }
+const SviSlice& crosses_later() { return calendar_surface("crosses near the money").slices[1]; }
+const SviSlice& flatter_earlier()
+{
+    return calendar_surface("a later wing flatter, nothing on the range").slices[0];
+}
+const SviSlice& flatter_later()
+{
+    return calendar_surface("a later wing flatter, nothing on the range").slices[1];
 }
 
 /// Three slices whose first pair is clean and whose second crosses: `skew-91d`'s
 /// five at a quarter of a year, before the two of "crosses near the money".
 SviSurface clean_then_crossing()
 {
-    return SviSurface{{moved_to(reference("skew-91d").slice, 0.25), moved_to(crosses_earlier, 0.5),
-                       moved_to(crosses_later, 1.0)}};
+    return SviSurface{{moved_to(reference("skew-91d").slice, 0.25), moved_to(crosses_earlier(), 0.5),
+                       moved_to(crosses_later(), 1.0)}};
 }
 
 /// A surface whose earlier slice fails the butterfly test near the money, before
@@ -2527,40 +2616,36 @@ struct KnownCalendar {
     CalendarVerdict verdict{};
 };
 
+CalendarVerdict read_calendar_verdict(const nlohmann::json& j)
+{
+    return read_verdict(j, {std::pair{CalendarVerdict::LaterWingFlatter, "laterWingFlatter"},
+                            std::pair{CalendarVerdict::SlicesCross, "slicesCross"},
+                            std::pair{CalendarVerdict::NoneFound, "noneFound"}});
+}
+
 /// At the defaults, from a transcription of the scan into Python independent of
-/// this library. The fitted surface's least gaps are given to three digits, and
-/// held to half a unit of the last.
+/// this library, in the order of `calendar_surfaces`. The fitted surface's least
+/// gaps are given to three digits, and held to half a unit of the last. The
+/// stretch of the pair that crosses near the money ends at ±sqrt(0.004641).
 const std::vector<KnownCalendar>& known_calendars()
 {
-    constexpr double held = known_answer_tolerance;
-    static const std::vector<KnownCalendar> known{
-        {"reference",
-         {{0.005094346615, 0.25, held, {}, false, false},
-          {0.007353860947, 1.72, held, {}, false, false},
-          {0.021995577830, 0.915, held, {}, false, false}},
-         CalendarVerdict::NoneFound},
-        {"fitted",
-         {{0.00509, 0.4975, 5e-6, {}, false, false},
-          {0.0113, 0.4625, 5e-5, {}, false, false},
-          {0.0217, 0.895, 5e-5, {}, false, false}},
-         CalendarVerdict::NoneFound},
-        // The stretch's ends are ±sqrt(0.004641).
-        {"crosses near the money",
-         {{-0.003, 0.0, held, {{-0.068124885321, 0.068124885321, false, false}}, false, false}},
-         CalendarVerdict::SlicesCross},
-        {"a later wing flatter, nothing on the range",
-         {{0.163980776338, -2.5, held, {}, true, true}},
-         CalendarVerdict::LaterWingFlatter},
-        {"later lower everywhere",
-         {{-0.071325829704, -2.5, held, {{-2.5, 2.5, true, true}}, true, true}},
-         CalendarVerdict::LaterWingFlatter},
-        {"crosses and runs to the right end",
-         {{-0.2387, 2.5, held, {{0.113, 2.5, false, true}}, false, true}},
-         CalendarVerdict::LaterWingFlatter},
-        {"the same five numbers twice",
-         {{0.0, -2.5, held, {}, false, false}},
-         CalendarVerdict::NoneFound},
-    };
+    static const std::vector<KnownCalendar> known = [] {
+        std::vector<KnownCalendar> read;
+        for (const auto& j : known_answers().at("calendar_scans")) {
+            KnownCalendar calendar{j.at("surface").get<std::string>(), {},
+                                   read_calendar_verdict(j.at("verdict"))};
+            for (const auto& p : j.at("pairs")) {
+                calendar.pairs.push_back(KnownPair{p.at("least_gap").get<double>(),
+                                                   p.at("least_gap_at").get<double>(),
+                                                   p.at("tolerance").get<double>(),
+                                                   read_stretches(p.at("negative_stretches")),
+                                                   p.at("later_left_wing_flatter").get<bool>(),
+                                                   p.at("later_right_wing_flatter").get<bool>()});
+            }
+            read.push_back(std::move(calendar));
+        }
+        return read;
+    }();
     return known;
 }
 
@@ -2580,10 +2665,10 @@ double check_calendar(const SviSurface& surface, const CalendarTestReport& got,
         CHECK(pair.later_expiry_years == surface.slices[i + 1].expiry_years);
         const double error = scaled_error(pair.least_gap, known.least_gap);
         CHECK(error <= known.tolerance);
-        if (known.tolerance == known_answer_tolerance) {
+        if (known.tolerance == known_answer_tolerance()) {
             worst = std::max(worst, error);
         }
-        CHECK(std::abs(pair.least_gap_at - known.least_gap_at) <= 1e-12);
+        CHECK(std::abs(pair.least_gap_at - known.least_gap_at) <= location_tolerance());
         worst = std::max(worst, check_stretches(pair.negative_stretches, known.stretches));
         CHECK(pair.later_left_wing_flatter == known.left_flatter);
         CHECK(pair.later_right_wing_flatter == known.right_flatter);
@@ -2715,49 +2800,23 @@ TEST_SUITE("svi-surface")
     {
         // From a transcription of the join into Python, independent of this
         // library, at `k` of −0.3, 0 and 0.25 and three expiries between the slices.
-        struct Row {
-            int days;
-            double k;
-            double w;
-            double vol;
-            double slope;
-            double curvature;
-        };
-        constexpr double tolerance = 1e-12;
-        const Row rows[] = {
-            {136, -0.3, 0.022081502429541969, 0.24343963478687644, -0.046598825021476124,
-             0.004942860466869597},
-            {136, 0.0, 0.0091422923117784072, 0.15664066910962544, -0.029682635824101146,
-             0.28239892115039275},
-            {136, 0.25, 0.0080531281216977631, 0.1470141991046444, 0.0053512440412394134,
-             0.016464494755550785},
-            {273, -0.3, 0.043543213132844602, 0.24128223403239624, -0.069033283424382118,
-             0.0087840938744844218},
-            {273, 0.0, 0.024002494114944256, 0.17914029895714869, -0.054265942659794317,
-             0.17805421616832299},
-            {273, 0.25, 0.016584765180401693, 0.14890859711964738, -0.0092228825529119503,
-             0.1251845288906221},
-            {547, -0.3, 0.082499177411289643, 0.23462677879834675, -0.088855799726067045,
-             0.015408286334976019},
-            {547, 0.0, 0.056977370957121329, 0.19498624335926583, -0.078872674372865738,
-             0.067593490583325947},
-            {547, 0.25, 0.040882056205661318, 0.16516542322584292, -0.044199574153863232,
-             0.17911679286466955},
-        };
-        const SviSurface surface = reference_surface();
+        const nlohmann::json& join = known_answers().at("join");
+        const double tolerance = join.at("tolerance").get<double>();
+        const SviSurface surface = calendar_surface(join.at("surface").get<std::string>());
         Worst worst;
-        for (const Row& row : rows) {
-            const double t = row.days / days_per_year;
-            const TotalVariance at = touchstone::total_variance(surface, row.k, t);
-            const std::string label = std::to_string(row.days) + "d";
-            for (const auto& [got, expected] :
-                 {std::pair{at.value, row.w}, std::pair{touchstone::vol(surface, row.k, t), row.vol},
-                  std::pair{at.slope, row.slope}, std::pair{at.curvature, row.curvature}}) {
-                const double error = scaled_error(got, expected);
+        for (const auto& row : join.at("points")) {
+            const double t = row.at("expiry_years").get<double>();
+            const double k = row.at("k").get<double>();
+            const TotalVariance at = touchstone::total_variance(surface, k, t);
+            const std::string label = std::to_string(row.at("expiry_days").get<int>()) + "d";
+            for (const auto& [got, field] :
+                 {std::pair{at.value, "total_variance"}, std::pair{touchstone::vol(surface, k, t), "vol"},
+                  std::pair{at.slope, "slope"}, std::pair{at.curvature, "curvature"}}) {
+                const double error = scaled_error(got, row.at(field).get<double>());
                 CAPTURE(label);
-                CAPTURE(row.k);
+                CAPTURE(k);
                 CHECK(error <= tolerance);
-                worst.observe(error, Where{label, row.k});
+                worst.observe(error, Where{label, k});
             }
         }
         MESSAGE(report("the join against its known answers, scaled", worst, tolerance));
@@ -2798,17 +2857,19 @@ TEST_SUITE("svi-surface")
     TEST_CASE("the butterfly scan between expiries")
     {
         // The reference surface at three expiries, against known answers.
-        const SviSurface reference = reference_surface();
-        const std::pair<int, double> known[] = {
-            {136, 0.276471647936}, {273, 0.300539163346}, {547, 0.339821109934}};
+        const nlohmann::json& known = known_answers().at("butterfly_between_expiries");
+        const SviSurface reference = calendar_surface(known.at("surface").get<std::string>());
         double worst = 0.0;
-        for (const auto& [days, least_g] : known) {
-            CAPTURE(days);
-            const ButterflyTestReport got = touchstone::butterfly_test(reference, days / days_per_year);
-            worst = std::max(worst, check_known(got.least_g, least_g));
-            CHECK(got.least_g_at == -2.5);
-            CHECK(got.negative_stretches.empty());
-            CHECK(to_string(got.verdict) == to_string(ButterflyVerdict::NoneFound));
+        for (const auto& point : known.at("points")) {
+            CAPTURE(point.at("expiry_days").get<int>());
+            const ButterflyTestReport got =
+                touchstone::butterfly_test(reference, point.at("expiry_years").get<double>());
+            worst = std::max(worst, check_known(got.least_g, point.at("least_g").get<double>()));
+            CHECK(got.least_g_at == point.at("least_g_at").get<double>());
+            worst = std::max(worst, check_stretches(got.negative_stretches,
+                                                    read_stretches(point.at("negative_stretches"))));
+            CHECK(to_string(got.verdict)
+                  == to_string(read_butterfly_verdict(point.at("verdict"))));
         }
 
         // The fitted surface a quarter, a half and three quarters of the way
@@ -2828,7 +2889,7 @@ TEST_SUITE("svi-surface")
         }
         MESSAGE("the reference surface's least g at 136, 273 and 547 days against the known "
                 "answers: worst "
-                << worst << " against " << known_answer_tolerance
+                << worst << " against " << known_answer_tolerance()
                 << "\n  the fitted surface's least g a quarter, a half and three quarters of the "
                    "way:"
                 << least.str());
@@ -2881,7 +2942,7 @@ TEST_SUITE("svi-surface")
 
     TEST_CASE("each of the market's quotes, repriced from its fitted surface")
     {
-        constexpr double tolerance = 0.02;
+        constexpr double tolerance = repriced_tolerance;
         const SviSurface surface = fitted_surface();
         const QuotedMarket& market = market_file().market;
         std::vector<double> worst(market_expiries().size(), 0.0);
@@ -3086,7 +3147,7 @@ TEST_SUITE("svi-calendar")
         }
         MESSAGE(report("the calendar scan's least gaps and stretch ends against the known "
                        "answers",
-                       worst, known_answer_tolerance)
+                       worst, known_answer_tolerance())
                 << gaps.str());
     }
 
@@ -3116,14 +3177,14 @@ TEST_SUITE("svi-calendar")
         const CalendarPair& pair = equal.pairs.front();
         CHECK(pair.earlier_left_wing_slope == pair.later_left_wing_slope);
         CHECK(pair.earlier_right_wing_slope == pair.later_right_wing_slope);
-        CHECK(check_known(pair.later_left_wing_slope, 0.13) <= known_answer_tolerance);
-        CHECK(check_known(pair.later_right_wing_slope, 0.07) <= known_answer_tolerance);
+        CHECK(check_known(pair.later_left_wing_slope, 0.13) <= known_answer_tolerance());
+        CHECK(check_known(pair.later_right_wing_slope, 0.07) <= known_answer_tolerance());
         CHECK_FALSE(pair.later_left_wing_flatter);
         CHECK_FALSE(pair.later_right_wing_flatter);
 
         // The first b below the later slice's at which both its wings are less is
         // flatter on both sides.
-        SviSlice gentler = crosses_later;
+        SviSlice gentler = crosses_later();
         int steps = 0;
         while (touchstone::detail::svi_left_wing_slope(gentler.b, gentler.rho)
                    >= pair.earlier_left_wing_slope
@@ -3133,20 +3194,20 @@ TEST_SUITE("svi-calendar")
             REQUIRE(++steps < 10);
         }
         const CalendarTestReport less =
-            touchstone::calendar_test(half_and_one(crosses_earlier, gentler));
+            touchstone::calendar_test(half_and_one(crosses_earlier(), gentler));
         CHECK(less.pairs.front().later_left_wing_flatter);
         CHECK(less.pairs.front().later_right_wing_flatter);
         CHECK(to_string(less.verdict) == to_string(CalendarVerdict::LaterWingFlatter));
 
         // The wing slopes as stated for the two pairs built with flatter wings.
         const CalendarPair both = touchstone::calendar_test(calendar_surfaces()[3].surface).pairs[0];
-        CHECK(check_known(both.later_left_wing_slope, 0.04) <= known_answer_tolerance);
-        CHECK(check_known(both.earlier_left_wing_slope, 0.05) <= known_answer_tolerance);
+        CHECK(check_known(both.later_left_wing_slope, 0.04) <= known_answer_tolerance());
+        CHECK(check_known(both.earlier_left_wing_slope, 0.05) <= known_answer_tolerance());
         const CalendarPair right = touchstone::calendar_test(calendar_surfaces()[5].surface).pairs[0];
-        CHECK(check_known(right.later_right_wing_slope, 0.05) <= known_answer_tolerance);
-        CHECK(check_known(right.earlier_right_wing_slope, 0.15) <= known_answer_tolerance);
-        CHECK(check_known(right.later_left_wing_slope, 0.15) <= known_answer_tolerance);
-        CHECK(check_known(right.earlier_left_wing_slope, 0.05) <= known_answer_tolerance);
+        CHECK(check_known(right.later_right_wing_slope, 0.05) <= known_answer_tolerance());
+        CHECK(check_known(right.earlier_right_wing_slope, 0.15) <= known_answer_tolerance());
+        CHECK(check_known(right.later_left_wing_slope, 0.15) <= known_answer_tolerance());
+        CHECK(check_known(right.earlier_left_wing_slope, 0.05) <= known_answer_tolerance());
     }
 
     TEST_CASE("the sign of each gap against the sign of a calendar spread of closed-form prices")
@@ -3237,13 +3298,13 @@ TEST_SUITE("svi-calendar")
         };
         const Case cases[] = {
             {"flatter, then clean",
-             {{moved_to(flatter_earlier, 0.5), moved_to(flatter_later, 1.0), above_flatter_later}},
+             {{moved_to(flatter_earlier(), 0.5), moved_to(flatter_later(), 1.0), above_flatter_later}},
              true, false, false, CalendarVerdict::LaterWingFlatter},
             {"crossing, then clean",
-             {{moved_to(crosses_earlier, 0.5), moved_to(crosses_later, 1.0), above_crosses_later}},
+             {{moved_to(crosses_earlier(), 0.5), moved_to(crosses_later(), 1.0), above_crosses_later}},
              false, true, false, CalendarVerdict::SlicesCross},
             {"clean, then flatter",
-             {{below_flatter_earlier, moved_to(flatter_earlier, 0.5), moved_to(flatter_later, 1.0)}},
+             {{below_flatter_earlier, moved_to(flatter_earlier(), 0.5), moved_to(flatter_later(), 1.0)}},
              false, false, true, CalendarVerdict::LaterWingFlatter},
         };
         for (const Case& c : cases) {
@@ -3740,12 +3801,14 @@ TEST_SUITE("svi-fit")
         // limits. With a allowed below zero the limits no longer keep it above
         // zero, and the best fit found here has none. The fit refuses it, as its
         // header says, rather than look for a valid slice near it.
+        // The quotes are k = 0.05 i for i from 0 to 8, and vol = sqrt(0.01 + k).
+        const nlohmann::json& below_floor = known_answers().at("fit_refusals").at("below_floor");
         std::vector<SviQuote> line;
-        for (int i = 0; i <= 8; ++i) {
-            const double k = 0.05 * i;
-            line.push_back(SviQuote{k, std::sqrt(0.01 + k)});
+        for (const auto& quote : below_floor.at("quotes")) {
+            line.push_back(SviQuote{quote.at("k").get<double>(), quote.at("vol").get<double>()});
         }
-        constexpr double years = 1.0;
+        const double years = below_floor.at("expiry_years").get<double>();
+        const std::string refused = below_floor.at("message").get<std::string>();
 
         const SviFitSettings defaults{};
         const SviFit held = fit(line, years);
@@ -3754,15 +3817,12 @@ TEST_SUITE("svi-fit")
         CHECK(held.slice.rho == defaults.max_abs_rho);
         CHECK(held.slice.sigma == defaults.min_sigma);
 
-        for (const double floor : {-1.0, -0.05, -0.001}) {
+        for (const double floor : below_floor.at("min_a").get<std::vector<double>>()) {
             CAPTURE(floor);
             SviFitSettings below{};
             below.min_a = floor;
-            CHECK_THROWS_WITH_AS(
-                (void)fit(line, years, below),
-                doctest::Contains("the best fit is not a valid slice: svi: the least total variance "
-                                  "a + b sigma sqrt(1 - rho^2) must be above zero"),
-                std::runtime_error);
+            CHECK_THROWS_WITH_AS((void)fit(line, years, below), doctest::Contains(refused.c_str()),
+                                 std::runtime_error);
         }
 
         std::ostringstream fitted;
@@ -3797,11 +3857,6 @@ constexpr const char* record_schema = "touchstone/golden/svi_fit_touchstone@1";
 /// builds' fits of this market were measured 9.7e-11 apart in volatility, and
 /// 1.4e-8 apart in the five numbers, which are reported and not held.
 constexpr double record_tolerance = 1e-8;
-
-/// Where the record reads the joined surface: an expiry between each pair of the
-/// market's, at three `k`.
-constexpr int between_days[] = {136, 273, 547};
-constexpr double between_ks[] = {-0.3, 0.0, 0.25};
 
 /// Each limit the fit names, under the record's name for it.
 struct Limit {
@@ -3900,16 +3955,17 @@ nlohmann::ordered_json touchstone::testing::fit_record()
         }
     }
 
+    // The joined surface at the points of the join's known answers: an expiry
+    // between each pair of the market's, at three `k`.
     const SviSurface surface = fitted_surface();
     ordered_json between = ordered_json::array();
-    for (const int days : between_days) {
-        const double years = days / days_per_year;
-        for (const double k : between_ks) {
-            between.push_back(ordered_json{{"expiry_days", days},
-                                           {"expiry_years", years},
-                                           {"k", k},
-                                           {"vol", touchstone::vol(surface, k, years)}});
-        }
+    for (const auto& point : known_answers().at("join").at("points")) {
+        const double years = point.at("expiry_years").get<double>();
+        const double k = point.at("k").get<double>();
+        between.push_back(ordered_json{{"expiry_days", point.at("expiry_days").get<int>()},
+                                       {"expiry_years", years},
+                                       {"k", k},
+                                       {"vol", touchstone::vol(surface, k, years)}});
     }
 
     return ordered_json{
@@ -3933,10 +3989,16 @@ nlohmann::ordered_json touchstone::testing::fit_record()
           {"on_limit", "the fit's report: whether the slice sits on each of its limits"}}},
         {"tolerances",
          {{"fitted_vol", record_tolerance},
+          {"quoted_vol", quoted_vol_tolerance},
+          {"repriced", repriced_tolerance},
           {"note", "A build's fitted volatility, at each quote and between expiries, is held to "
                    "this file's vol within fitted_vol, as an absolute difference in "
                    "volatility. The fit is a search's stopping point: no build is required to "
-                   "write these bytes."}}},
+                   "write these bytes. quoted_vol and repriced are what tests/test_svi.cpp "
+                   "holds every build's fit to, written here for the module's smoke test: "
+                   "each fitted volatility within quoted_vol of its quote, and each quote's "
+                   "price from the fitted surface within repriced of its own, on a spot of "
+                   "100."}}},
         {"fields", {{"slices", keys_of(slices)}, {"fits", keys_of(fits)}, {"between", keys_of(between)}}},
         {"counts", {{"slices", slices.size()}, {"fits", fits.size()}, {"between", between.size()}}},
         {"slices", slices},
@@ -3992,7 +4054,7 @@ TEST_SUITE("svi-fit")
             between.observe(std::abs(touchstone::vol(surface, k, years) - point.at("vol").get<double>()),
                             Where{std::to_string(point.at("expiry_days").get<int>()) + "d", k});
         }
-        CHECK(record.at("between").size() == std::size(between_days) * std::size(between_ks));
+        CHECK(record.at("between").size() == known_answers().at("join").at("points").size());
         CHECK(between.value() <= tolerance);
 
         std::ostringstream reported;
