@@ -44,6 +44,7 @@ namespace {
 
 using touchstone::ButterflyTestReport;
 using touchstone::ButterflyVerdict;
+using touchstone::NegativeStretch;
 using touchstone::QuotedMarket;
 using touchstone::ScanSettings;
 using touchstone::SviSlice;
@@ -316,17 +317,11 @@ Ladder butterflies(const SviSlice& slice)
 
 // --- The scan's known answers -------------------------------------------------
 
-struct KnownStretch {
-    double lower{};
-    double upper{};
-    bool upper_is_range_end{};
-};
-
 struct KnownScan {
     std::vector<std::string> labels;  ///< Slices that share this answer.
     double least_g{};
     double least_g_at{};
-    std::vector<KnownStretch> stretches;
+    std::vector<NegativeStretch> stretches;
     ButterflyVerdict verdict{};
 };
 
@@ -336,18 +331,18 @@ const std::vector<KnownScan>& known_scans()
 {
     static const std::vector<KnownScan> known{
         {{"vogt"}, -0.03286334036758335, 0.88,
-         {{0.6424078778693806, 1.256912991932128, false}}, ButterflyVerdict::NegativeDensity},
+         {{0.6424078778693806, 1.256912991932128, false, false}}, ButterflyVerdict::NegativeDensity},
         {{"fails-near-the-money"}, -0.9329902554747604, -0.035,
-         {{-0.2843673807796881, -0.018557738282665378, false},
-          {0.018557738282665378, 0.2843673807796881, false}},
+         {{-0.2843673807796881, -0.018557738282665378, false, false},
+          {0.018557738282665378, 0.2843673807796881, false, false}},
          ButterflyVerdict::NegativeDensity},
         {{"least-variance-1e-8"}, -0.029184898148018418, 0.435,
-         {{0.3487250051005399, 0.5994721912036423, false}}, ButterflyVerdict::NegativeDensity},
-        {{"wing-slope-2"}, -0.6192491306647658, 0.47, {{0.21540897227710293, 2.5, true}},
+         {{0.3487250051005399, 0.5994721912036423, false, false}}, ButterflyVerdict::NegativeDensity},
+        {{"wing-slope-2"}, -0.6192491306647658, 0.47, {{0.21540897227710293, 2.5, false, true}},
          ButterflyVerdict::WingTooSteep},
-        {{"wing-slope-3"}, -1.2272519816504226, 0.4825, {{0.20187488007766557, 2.5, true}},
+        {{"wing-slope-3"}, -1.2272519816504226, 0.4825, {{0.20187488007766557, 2.5, false, true}},
          ButterflyVerdict::WingTooSteep},
-        {{"wing-slope-4"}, -2.024880734196155, 0.46, {{0.17228924949230412, 2.5, true}},
+        {{"wing-slope-4"}, -2.024880734196155, 0.46, {{0.17228924949230412, 2.5, false, true}},
          ButterflyVerdict::WingTooSteep},
         {{"flat"}, 1.0, -2.5, {}, ButterflyVerdict::NoneFound},
         {{"skew-91d"}, 0.27364516927653576, -2.5, {}, ButterflyVerdict::NoneFound},
@@ -378,6 +373,25 @@ double check_known(double got, double expected)
     return error;
 }
 
+/// The stretches a scan found agree with known ones, as many and in order: each
+/// end to `known_answer_tolerance`, and whether it is the range's end, exactly.
+/// Returns the worst difference of the ends. The butterfly scan's known answers
+/// and the calendar scan's are both held through this.
+double check_stretches(const std::vector<NegativeStretch>& got,
+                       const std::vector<NegativeStretch>& expected)
+{
+    double worst = 0.0;
+    REQUIRE(got.size() == expected.size());
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        CAPTURE(i);
+        worst = std::max(worst, check_known(got[i].lower, expected[i].lower));
+        worst = std::max(worst, check_known(got[i].upper, expected[i].upper));
+        CHECK(got[i].lower_is_range_end == expected[i].lower_is_range_end);
+        CHECK(got[i].upper_is_range_end == expected[i].upper_is_range_end);
+    }
+    return worst;
+}
+
 /// The report agrees with a known answer: each stretch's ends and the least `g`
 /// to `known_answer_tolerance`, and the rest exactly. Returns the worst of those
 /// differences.
@@ -385,17 +399,40 @@ double check_scan(const ButterflyTestReport& got, const KnownScan& expected)
 {
     double worst = check_known(got.least_g, expected.least_g);
     CHECK(std::abs(got.least_g_at - expected.least_g_at) <= 1e-12);
-    REQUIRE(got.negative_stretches.size() == expected.stretches.size());
-    for (std::size_t i = 0; i < expected.stretches.size(); ++i) {
-        const auto& stretch = got.negative_stretches[i];
-        CAPTURE(i);
-        worst = std::max(worst, check_known(stretch.lower, expected.stretches[i].lower));
-        worst = std::max(worst, check_known(stretch.upper, expected.stretches[i].upper));
-        CHECK_FALSE(stretch.lower_is_range_end);
-        CHECK(stretch.upper_is_range_end == expected.stretches[i].upper_is_range_end);
-    }
+    worst = std::max(worst, check_stretches(got.negative_stretches, expected.stretches));
     CHECK(to_string(got.verdict) == to_string(expected.verdict));
     return worst;
+}
+
+/// What is unsound in a scan's stretches over `range`, beside its least value, or
+/// null if nothing is: the least must be below zero exactly where there is a
+/// stretch, and each stretch must lie in the range with its ends in order. The
+/// sweeps of slices and of surfaces hold every report they get to this.
+const char* unsound_stretches(const std::vector<NegativeStretch>& stretches, double least,
+                              const ScanSettings& range)
+{
+    if ((least < 0.0) == stretches.empty()) {
+        return "a least value whose sign disagrees with the stretches";
+    }
+    for (const NegativeStretch& stretch : stretches) {
+        if (!(range.lower <= stretch.lower && stretch.lower <= stretch.upper
+              && stretch.upper <= range.upper)) {
+            return "a stretch outside the range, or backwards";
+        }
+    }
+    return nullptr;
+}
+
+/// What is unsound in a butterfly report over `range`, or null if nothing is: a
+/// least `g` that is not finite, a NaN where it was found or in either wing's
+/// slope, or what `unsound_stretches` finds.
+const char* unsound_report(const ButterflyTestReport& r, const ScanSettings& range)
+{
+    if (!std::isfinite(r.least_g) || std::isnan(r.least_g_at) || std::isnan(r.left_wing_slope)
+        || std::isnan(r.right_wing_slope)) {
+        return "a scan's report with a NaN or an infinite least g";
+    }
+    return unsound_stretches(r.negative_stretches, r.least_g, range);
 }
 
 /// An accepted slice on which equation 3.1 written out rounds to a total
@@ -417,7 +454,7 @@ const double below_one = std::nextafter(1.0, 0.0);
 
 /// The slice `butterfly_test` is checked at its own settings on: Gatheral and
 /// Jacquier's Example 3.1, whose one stretch is the first in `known_scans`.
-const KnownStretch& vogt_stretch()
+const NegativeStretch& vogt_stretch()
 {
     return known_scans().front().stretches.front();
 }
@@ -803,7 +840,7 @@ TEST_SUITE("svi-butterfly")
     TEST_CASE("the scan at settings of its own, on vogt")
     {
         const SviSlice& vogt = reference("vogt").slice;
-        const KnownStretch& known = vogt_stretch();
+        const NegativeStretch& known = vogt_stretch();
         // Each subcase runs the case afresh, so each prints its own worst.
         double worst = 0.0;
         const auto known_end = [&](double got, double expected) {
@@ -1284,18 +1321,8 @@ TEST_SUITE("svi-limits")
                     ++scan_refused;
                     continue;
                 }
-                if (!std::isfinite(r.least_g) || std::isnan(r.least_g_at)
-                    || std::isnan(r.left_wing_slope) || std::isnan(r.right_wing_slope)) {
-                    fail(s, setting.lower, "a scan's report with a NaN or an infinite least g");
-                }
-                if ((r.least_g < 0.0) == r.negative_stretches.empty()) {
-                    fail(s, setting.lower, "a least g whose sign disagrees with the stretches");
-                }
-                for (const auto& stretch : r.negative_stretches) {
-                    if (!(setting.lower <= stretch.lower && stretch.lower <= stretch.upper
-                          && stretch.upper <= setting.upper)) {
-                        fail(s, setting.lower, "a stretch outside the range, or backwards");
-                    }
+                if (const char* unsound = unsound_report(r, setting)) {
+                    fail(s, setting.lower, unsound);
                 }
             }
         }
@@ -2335,7 +2362,6 @@ namespace {
 using touchstone::CalendarPair;
 using touchstone::CalendarTestReport;
 using touchstone::CalendarVerdict;
-using touchstone::NegativeStretch;
 using touchstone::OptionType;
 using touchstone::SviSurface;
 
@@ -2557,14 +2583,7 @@ double check_calendar(const SviSurface& surface, const CalendarTestReport& got,
             worst = std::max(worst, error);
         }
         CHECK(std::abs(pair.least_gap_at - known.least_gap_at) <= 1e-12);
-        REQUIRE(pair.negative_stretches.size() == known.stretches.size());
-        for (std::size_t j = 0; j < known.stretches.size(); ++j) {
-            const NegativeStretch& stretch = pair.negative_stretches[j];
-            worst = std::max(worst, check_known(stretch.lower, known.stretches[j].lower));
-            worst = std::max(worst, check_known(stretch.upper, known.stretches[j].upper));
-            CHECK(stretch.lower_is_range_end == known.stretches[j].lower_is_range_end);
-            CHECK(stretch.upper_is_range_end == known.stretches[j].upper_is_range_end);
-        }
+        worst = std::max(worst, check_stretches(pair.negative_stretches, known.stretches));
         CHECK(pair.later_left_wing_flatter == known.left_flatter);
         CHECK(pair.later_right_wing_flatter == known.right_flatter);
     }
@@ -3318,6 +3337,9 @@ TEST_SUITE("svi-surface-limits")
             CHECK_THROWS_WITH_AS(touchstone::vol(on, 0.0, t), says, std::invalid_argument);
             CHECK_THROWS_WITH_AS(touchstone::butterfly(on, 0.0, t), says, std::invalid_argument);
             CHECK_THROWS_WITH_AS(touchstone::butterfly_test(on, t), says, std::invalid_argument);
+            CHECK_THROWS_WITH_AS(
+                touchstone::price({100.0, t, OptionType::Put}, market_file().market, on), says,
+                std::invalid_argument);
         };
         const char* outside = "is outside the surface, whose expiries run from 0.5 to 1";
         for (const double t : {0.5, std::nextafter(0.5, 1.0), 0.75, std::nextafter(1.0, 0.0), 1.0}) {
@@ -3568,20 +3590,6 @@ TEST_SUITE("svi-surface-limits")
                 first_broken = what;
             }
         };
-        const auto stretches_sound = [](const std::vector<NegativeStretch>& stretches,
-                                        double least, const touchstone::ScanSettings& range) {
-            if ((least < 0.0) == stretches.empty()) {
-                return false;
-            }
-            for (const NegativeStretch& stretch : stretches) {
-                if (!(range.lower <= stretch.lower && stretch.lower <= stretch.upper
-                      && stretch.upper <= range.upper)) {
-                    return false;
-                }
-            }
-            return true;
-        };
-
         for (const SviSlice& first : shapes) {
             for (const SviSlice& second : shapes) {
                 for (const double t1 : expiries) {
@@ -3633,10 +3641,9 @@ TEST_SUITE("svi-surface-limits")
                             try {
                                 const ButterflyTestReport r = touchstone::butterfly_test(surface, t, few);
                                 ++scans;
-                                if (!std::isfinite(r.least_g) || std::isnan(r.least_g_at)
-                                    || std::isnan(r.left_wing_slope) || std::isnan(r.right_wing_slope)
-                                    || !stretches_sound(r.negative_stretches, r.least_g, few)) {
-                                    fail("an unsound butterfly report at " + which.str());
+                                if (const char* unsound = unsound_report(r, few)) {
+                                    fail(std::string(unsound) + ", in a butterfly report at "
+                                         + which.str());
                                 }
                             } catch (const std::invalid_argument&) {
                                 ++scans_refused;
@@ -3649,7 +3656,8 @@ TEST_SUITE("svi-surface-limits")
                                 if (!std::isfinite(pair.least_gap) || std::isnan(pair.least_gap_at)
                                     || std::isnan(pair.earlier_left_wing_slope)
                                     || std::isnan(pair.later_right_wing_slope)
-                                    || !stretches_sound(pair.negative_stretches, pair.least_gap, few)) {
+                                    || unsound_stretches(pair.negative_stretches, pair.least_gap,
+                                                         few) != nullptr) {
                                     fail("an unsound calendar report at " + which.str());
                                 }
                             }
@@ -3675,5 +3683,94 @@ TEST_SUITE("svi-surface-limits")
         CHECK(butterflies_refused > 0);
         CHECK(scans_refused > 0);
         CHECK(calendars_refused > 0);
+    }
+}
+
+// --- The fit at its edges -------------------------------------------------------
+//
+// Two more cases of the fit's suite: quotes that stop short of a slice's vertex,
+// and a floor on a below zero.
+
+TEST_SUITE("svi-fit")
+{
+    TEST_CASE("quotes that stop short of a slice's vertex fix its volatilities, not its five numbers")
+    {
+        // The slice is inside the fit's limits, and its vertex, at m = 0.9, is
+        // beyond the highest quote. On one side of its vertex a slice bends
+        // little, and slices whose five numbers differ by far more than the
+        // quotes' rounding fit them alike, so the search stops where its own
+        // tolerance is met. The volatilities are held. How far the five numbers
+        // are from the slice's is where a search stopped, which moves between
+        // builds, and is reported, not held.
+        constexpr double tolerance = 1e-9;
+        const SviSlice exact{0.01, 0.2, -0.6, 0.9, 0.05, 1.0};
+        std::vector<SviQuote> quotes;
+        for (int i = -4; i <= 4; ++i) {
+            const double k = 0.1 * i;
+            quotes.push_back(SviQuote{k, touchstone::vol(exact, k)});
+        }
+        REQUIRE(exact.m - exact.sigma > quotes.back().k);
+
+        const SviFit found = fit(quotes, exact.expiry_years);
+        Worst vols;
+        for (const SviQuote& q : quotes) {
+            vols.observe(std::abs(touchstone::vol(found.slice, q.k) - q.vol),
+                         Where{"vertex beyond the quotes", q.k});
+        }
+        CHECK(vols.value() <= tolerance);
+        Worst five;
+        observe_parameters(five, "vertex beyond the quotes", found.slice, exact);
+
+        std::ostringstream reported;
+        reported << std::setprecision(3)
+                 << "\n    the five numbers, scaled, reported and not held: worst " << five.value()
+                 << " at " << five.at();
+        MESSAGE(report("an exact slice whose vertex is beyond every quote, each quoted volatility",
+                       vols, tolerance)
+                << reported.str());
+    }
+
+    TEST_CASE("below a floor of zero on a, a best fit without a least total variance above zero is refused")
+    {
+        // Quotes at and above the forward only, on a straight line in total
+        // variance. With a at least zero, the fit's straight-line limits keep the
+        // least total variance, a + b sigma sqrt(1 − rho²), at least zero, and
+        // above it wherever a or b is: these quotes are fitted, on three of the
+        // limits. With a allowed below zero the limits no longer keep it above
+        // zero, and the best fit found here has none. The fit refuses it, as its
+        // header says, rather than look for a valid slice near it.
+        std::vector<SviQuote> line;
+        for (int i = 0; i <= 8; ++i) {
+            const double k = 0.05 * i;
+            line.push_back(SviQuote{k, std::sqrt(0.01 + k)});
+        }
+        constexpr double years = 1.0;
+
+        const SviFitSettings defaults{};
+        const SviFit held = fit(line, years);
+        CHECK(to_string(held.report.on_limit) == "rho, sigma, a floor");
+        CHECK(held.slice.a == defaults.min_a);
+        CHECK(held.slice.rho == defaults.max_abs_rho);
+        CHECK(held.slice.sigma == defaults.min_sigma);
+
+        for (const double floor : {-1.0, -0.05, -0.001}) {
+            CAPTURE(floor);
+            SviFitSettings below{};
+            below.min_a = floor;
+            CHECK_THROWS_WITH_AS(
+                (void)fit(line, years, below),
+                doctest::Contains("the best fit is not a valid slice: svi: the least total variance "
+                                  "a + b sigma sqrt(1 - rho^2) must be above zero"),
+                std::runtime_error);
+        }
+
+        std::ostringstream fitted;
+        fitted << std::setprecision(9)
+               << "a straight line in total variance, at and above the forward: at the defaults a "
+               << held.slice.a << ", b " << held.slice.b << ", rho " << held.slice.rho << ", m "
+               << held.slice.m << ", sigma " << held.slice.sigma << ", on its limits: "
+               << to_string(held.report.on_limit) << ", largest error " << held.report.max_error
+               << "; with a floor of -1, -0.05 or -0.001, refused";
+        MESSAGE(fitted.str());
     }
 }

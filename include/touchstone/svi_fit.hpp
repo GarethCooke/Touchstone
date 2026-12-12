@@ -65,8 +65,18 @@ struct SviFitSettings {
     /// `sigma` at least this. Above zero.
     double min_sigma{0.005};
 
-    /// `a` at least this. Any finite number: below zero lets the fit reach a
-    /// slice whose `a` is negative, if its least total variance is above zero.
+    /// `a` at least this. Any finite number.
+    ///
+    /// The slice's own condition, a least total variance
+    /// `a + b sigma sqrt(1 − rho²)` above zero, is not a straight line in the
+    /// inner problem's unknowns, and the fit does not hold it as a limit. With
+    /// `a` at zero or above, the least total variance is above zero wherever
+    /// `a` or `b` is: `|rho|` below one and `sigma` above zero make its second
+    /// term above zero wherever `b` is. Below zero lets the fit reach a slice
+    /// whose `a` is negative, and the limits then no longer keep the least total
+    /// variance above zero. Where the best fit found has none, the fit refuses
+    /// it with `std::runtime_error`, as `fit_svi_slice` says, and does not look
+    /// for a valid slice near it.
     double min_a{0.0};
 
     /// `a` at most this many times the largest quoted total variance,
