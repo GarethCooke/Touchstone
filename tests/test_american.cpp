@@ -339,7 +339,7 @@ TEST_SUITE("american")
                 continue;  // only one side of the pair survived the stride
             }
             ++pairs;
-            const double years = static_cast<double>(key.days) / 365.0;
+            const double years = static_cast<double>(key.days) / touchstone::testing::days_per_year;
             const double difference = values.first - values.second;
             const double low = key.spot * std::exp(-key.yield * years) - key.strike;
             const double high = key.spot - key.strike * std::exp(-key.rate * years);

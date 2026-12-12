@@ -134,7 +134,7 @@ batch 1's log; `golden/SVI-SCHEMA.md`; `black_scholes.hpp`, `implied_vol.hpp`,
 
 ## Not done
 
-- `days_per_year` is not shared with `test_al.cpp` (R4). That would edit an existing suite for
+- `days_per_year` is not shared with `test_american.cpp` (R4). That would edit an existing suite for
   a convention constant.
 - G6's loose straddles were left loose (`review.md`).
 - The claim that "`vol` is +inf only where the volatility itself is too large" is true by

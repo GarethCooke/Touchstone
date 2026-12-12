@@ -202,8 +202,9 @@ struct Butterfly {
 /// above about 1e308.
 [[nodiscard]] Butterfly butterfly(const SviSlice& slice, double k);
 
-/// Where and how finely `butterfly_test` looks.
-struct ButterflyTestSettings {
+/// Where and how finely a scan looks: `butterfly_test` here, and `calendar_test`
+/// in `svi_surface.hpp`, which is the same walk over a different function.
+struct ScanSettings {
     double lower{-2.5};        ///< The first `k` scanned.
     double upper{2.5};         ///< The last `k` scanned.
     std::size_t points{2001};  ///< Evenly spaced, both ends included.
@@ -212,7 +213,7 @@ struct ButterflyTestSettings {
 /// Throws `std::invalid_argument` unless both ends of the range are finite,
 /// `lower < upper`, a double holds `upper − lower`, and there are at least two
 /// points.
-void require_valid(const ButterflyTestSettings& settings);
+void require_valid(const ScanSettings& settings);
 
 /// What `butterfly_test` concluded. When more than one applies, the first in
 /// this order is the verdict; the report carries every fact either way.
@@ -226,11 +227,14 @@ enum class ButterflyVerdict {
     NoneFound,
 };
 
-/// A stretch of `k` on which `g < 0`.
+/// A stretch of `k` on which the scanned function is below zero: `g` for
+/// `butterfly_test`, and the gap in total variance between two expiries for
+/// `calendar_test`.
 ///
-/// Each end is a root of `g`, found by `brent` between the two neighbouring
-/// scanned points of opposite sign — except where the stretch runs to an end of
-/// the range, which has no root there: that end is the range's own, and says so.
+/// Each end is a root of that function, found by `brent` between the two
+/// neighbouring scanned points of opposite sign — except where the stretch runs
+/// to an end of the range, which has no root there: that end is the range's own,
+/// and says so.
 struct NegativeStretch {
     double lower{};
     double upper{};
@@ -241,7 +245,7 @@ struct NegativeStretch {
 /// Everything `butterfly_test` found, whichever verdict it gives.
 struct ButterflyTestReport {
     /// The range and the number of points looked at.
-    ButterflyTestSettings scanned{};
+    ScanSettings scanned{};
 
     double least_g{};     ///< The least `g` at a scanned point.
     double least_g_at{};  ///< The first scanned `k` at which it was found.
@@ -275,6 +279,6 @@ struct ButterflyTestReport {
 /// compared. Throws `std::runtime_error` if a root search runs out of steps,
 /// rather than report a point it did not converge to as the end of a stretch.
 [[nodiscard]] ButterflyTestReport butterfly_test(const SviSlice& slice,
-                                                 const ButterflyTestSettings& settings = {});
+                                                 const ScanSettings& settings = {});
 
 }  // namespace touchstone

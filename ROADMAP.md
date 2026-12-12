@@ -409,8 +409,9 @@ merged `m/T7` (pull request #14).
 ### ☐ T8 — The fit and the surface
 **Entry:** T7.
 **Deliverables:** the fit of a slice to quotes; a surface: slices joined across expiries in
-total variance, with the calendar test; a volatility at any strike and expiry, and a European
-vanilla's price, read from the surface; `ARCHITECTURE.md` and `README.md` brought up to date.
+total variance, with the calendar test; a volatility at any strike, and at any expiry from the
+surface's first to its last, and a European vanilla's price, read from the surface;
+`ARCHITECTURE.md` and `README.md` brought up to date.
 **Exit:** given quotes that are exactly an SVI slice, the fit returns its parameters within a
 stated tolerance; on the generated market the fitted volatilities are within a stated
 tolerance of the quotes and of QuantLib's own SVI fit; the calendar test gives the same verdict

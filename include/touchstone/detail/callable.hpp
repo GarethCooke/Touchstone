@@ -1,4 +1,4 @@
-// The one shape both of the library's callable parameters take: a function
+// The one shape every callable parameter of the library takes: a function
 // whose result is a number.
 
 #pragma once

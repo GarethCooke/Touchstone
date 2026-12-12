@@ -34,7 +34,15 @@ import sys
 from itertools import product
 from pathlib import Path
 
-from verifier_common import Report, check_rows, scaled_difference
+from verifier_common import (
+    Report,
+    check_counts,
+    check_rows,
+    check_schema,
+    scaled_difference,
+    svi_guards_acted,
+    svi_total_variance,
+)
 
 SCHEMA_ID = "touchstone/golden/svi_slice@1"
 
@@ -42,15 +50,7 @@ SCHEMA_ID = "touchstone/golden/svi_slice@1"
 # roots between them, agree to a few ulps; 1e-13 is about five hundred.
 TOLERANCE = 1e-13
 
-# SviSmileSection's least strike: below it, QuantLib evaluates at this strike instead.
-QUANTLIB_LEAST_STRIKE = 1e-6
-
 PARAMETERS = ("label", "a", "b", "rho", "m", "sigma", "expiry_days", "forward")
-
-
-def total_variance(a: float, b: float, rho: float, m: float, sigma: float, k: float) -> float:
-    """Raw SVI, Gatheral and Jacquier (2014) equation 3.1."""
-    return a + b * (rho * (k - m) + math.sqrt((k - m) * (k - m) + sigma * sigma))
 
 
 def describe(row: dict) -> str:
@@ -58,16 +58,8 @@ def describe(row: dict) -> str:
 
 
 def check_structure(doc: dict, report: Report) -> None:
-    if doc.get("schema") != SCHEMA_ID:
-        report.fail(f"schema is {doc.get('schema')!r}, expected {SCHEMA_ID!r}")
-
-    counts = {
-        "cases": len(doc["cases"]),
-        "edge_cases": len(doc["edge_cases"]),
-        "total": len(doc["cases"]) + len(doc["edge_cases"]),
-    }
-    if doc["counts"] != counts:
-        report.fail(f"counts {doc['counts']} do not match {counts}")
+    check_schema(doc, SCHEMA_ID, report.fail)
+    check_counts(doc, ("cases", "edge_cases"), report.fail, total=True)
 
     fields = set(doc["fields"])
     expected_blocks = {
@@ -100,12 +92,9 @@ def check_values(doc: dict, report: Report) -> tuple[float, float, float]:
     for block in ("cases", "edge_cases"):
         for row in doc[block]:
             where = f"{block}/{describe(row)}"
-            if not row["strike"] > QUANTLIB_LEAST_STRIKE:
-                report.fail(f"strike at or below QuantLib's least strike at {where}")
             k = math.log(row["strike"] / row["forward"])
-            w = total_variance(row["a"], row["b"], row["rho"], row["m"], row["sigma"], k)
-            if not w > 0.0:
-                report.fail(f"total variance {w:.3e} is not positive at {where}")
+            w = svi_total_variance(row["a"], row["b"], row["rho"], row["m"], row["sigma"], k)
+            if svi_guards_acted(row["strike"], w, where, report.fail):
                 continue
             vol = math.sqrt(w / row["expiry_years"])
             report.record("vol", scaled_difference(vol, row["vol"]), where)

@@ -2,24 +2,15 @@
 
 #include <touchstone/detail/checks.hpp>
 #include <touchstone/detail/scales.hpp>
+#include <touchstone/detail/svi_scan.hpp>
 #include <touchstone/normal.hpp>
-#include <touchstone/root_finding.hpp>
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <stdexcept>
 
 namespace touchstone {
 namespace {
-
-/// Brent's budget for one end of a stretch. Bisection alone narrows any finite
-/// bracket to its tolerance in fewer than 1,100 halvings — the widest bracket a
-/// double can hold, down to an absolute 1e-14 — and this is several times that.
-/// Brent's method has no proven bound that small, so a search that runs out is
-/// refused rather than reported as a root; on a bracket of one scan's spacing it
-/// takes a few dozen steps.
-constexpr std::size_t brent_budget = 4000;
 
 [[nodiscard]] double least_total_variance(const SviSlice& slice) noexcept
 {
@@ -71,35 +62,6 @@ constexpr std::size_t brent_budget = 4000;
     out.slope = slice.b * tilt;
     out.curvature = (slice.b * across) * across / h;
     return out;
-}
-
-/// Gatheral and Jacquier's `g` at `k`, or a refusal: never a value that is not
-/// finite.
-///
-/// Formed as `(A − B)(A + B) − B (w′/w) + w″/2`, with `A = 1 − k w′ / (2w)` and
-/// `B = w′/4`. That is equation 2.1 with `(w′²/4)(1/w + 1/4)` split into
-/// `B² + B (w′/w)`: `1/w` is never formed, so a slope of exactly zero at a `w`
-/// near the smallest double is zero rather than `0 × inf`.
-///
-/// There is no division by a value this function formed, so an overflow in any
-/// term reaches the result as an infinity or a NaN, and a finite result had no
-/// term overflow on the way: its sign is the sign of `g`.
-[[nodiscard]] double butterfly_function(const TotalVariance& at, double k)
-{
-    if (!std::isfinite(at.value) || !std::isfinite(at.slope) || !std::isfinite(at.curvature)) {
-        throw std::invalid_argument(
-            "svi: the total variance, its slope or its curvature at this k overflows a double, "
-            "so g cannot be formed");
-    }
-    const double slope_over_value = at.slope / at.value;
-    const double lever = 1.0 - 0.5 * k * slope_over_value;
-    const double quarter_slope = 0.25 * at.slope;
-    const double g = (lever - quarter_slope) * (lever + quarter_slope)
-                     - quarter_slope * slope_over_value + 0.5 * at.curvature;
-    if (!std::isfinite(g)) {
-        throw std::invalid_argument("svi: the butterfly function g at this k overflows a double");
-    }
-    return g;
 }
 
 }  // namespace
@@ -193,106 +155,73 @@ TotalVariance total_variance(const SviSlice& slice, double k)
 
 double vol(const SviSlice& slice, double k)
 {
-    return std::sqrt(total_variance(slice, k).value) / std::sqrt(slice.expiry_years);
+    return detail::vol_of_total_variance(total_variance(slice, k).value, slice.expiry_years);
 }
 
-Butterfly butterfly(const SviSlice& slice, double k)
+/// Formed as `(A − B)(A + B) − B (w′/w) + w″/2`, with `A = 1 − k w′ / (2w)` and
+/// `B = w′/4`. That is equation 2.1 with `(w′²/4)(1/w + 1/4)` split into
+/// `B² + B (w′/w)`: `1/w` is never formed, so a slope of exactly zero at a `w`
+/// near the smallest double is zero rather than `0 × inf`.
+///
+/// There is no division by a value this function formed, so an overflow in any
+/// term reaches the result as an infinity or a NaN, and a finite result had no
+/// term overflow on the way: its sign is the sign of `g`.
+double detail::svi_butterfly_function(const TotalVariance& at, double k)
 {
-    const TotalVariance at = total_variance(slice, k);
-    const double g = butterfly_function(at, k);
+    if (!std::isfinite(at.value) || !std::isfinite(at.slope) || !std::isfinite(at.curvature)) {
+        throw std::invalid_argument(
+            "svi: the total variance, its slope or its curvature at this k overflows a double, "
+            "so g cannot be formed");
+    }
+    const double slope_over_value = at.slope / at.value;
+    const double lever = 1.0 - 0.5 * k * slope_over_value;
+    const double quarter_slope = 0.25 * at.slope;
+    const double g = (lever - quarter_slope) * (lever + quarter_slope)
+                     - quarter_slope * slope_over_value + 0.5 * at.curvature;
+    if (!std::isfinite(g)) {
+        throw std::invalid_argument("svi: the butterfly function g at this k overflows a double");
+    }
+    return g;
+}
+
+Butterfly detail::svi_butterfly(const TotalVariance& at, double k)
+{
+    const double g = svi_butterfly_function(at, k);
     const double root_w = std::sqrt(at.value);
     const double d_minus = -k / root_w - 0.5 * root_w;
     return Butterfly{g, g * norm_pdf(d_minus) / root_w};
 }
 
-void require_valid(const ButterflyTestSettings& settings)
+Butterfly butterfly(const SviSlice& slice, double k)
+{
+    return detail::svi_butterfly(total_variance(slice, k), k);
+}
+
+void require_valid(const ScanSettings& settings)
 {
     if (!std::isfinite(settings.lower) || !std::isfinite(settings.upper)) {
-        throw std::invalid_argument("butterfly test: both ends of the range must be finite");
+        throw std::invalid_argument("scan: both ends of the range must be finite");
     }
     if (!(settings.lower < settings.upper)) {
-        throw std::invalid_argument("butterfly test: lower must be below upper");
+        throw std::invalid_argument("scan: lower must be below upper");
     }
     if (!std::isfinite(settings.upper - settings.lower)) {
-        throw std::invalid_argument("butterfly test: upper - lower overflows a double");
+        throw std::invalid_argument("scan: upper - lower overflows a double");
     }
     if (settings.points < 2) {
-        throw std::invalid_argument("butterfly test: a scan needs at least two points");
+        throw std::invalid_argument("scan: there must be at least two points");
     }
 }
 
-ButterflyTestReport butterfly_test(const SviSlice& slice, const ButterflyTestSettings& settings)
+ButterflyTestReport butterfly_test(const SviSlice& slice, const ScanSettings& settings)
 {
     require_valid(slice);
     require_valid(settings);
 
     const double least = least_total_variance(slice);
-    const auto g_at = [&](double k) { return butterfly_function(evaluate(slice, least, k), k); };
-    RootSearch search{};
-    search.max_iterations = brent_budget;
-    const auto root_between = [&](double one, double other) {
-        const RootResult found = brent(g_at, one, other, search);
-        if (!found.converged) {
-            throw std::runtime_error(
-                "butterfly test: the root search for the end of a stretch ran out of steps");
-        }
-        return found.root;
-    };
-
-    ButterflyTestReport report{};
-    report.scanned = settings;
-    report.left_wing_slope = slice.b * (1.0 - slice.rho);
-    report.right_wing_slope = slice.b * (1.0 + slice.rho);
-    report.left_wing_too_steep = report.left_wing_slope >= wing_slope_bound;
-    report.right_wing_too_steep = report.right_wing_slope >= wing_slope_bound;
-
-    // The k of point i is `lower + i * spacing`, and the last point is `upper`
-    // itself rather than that sum's rounding of it.
-    const std::size_t last = settings.points - 1;
-    const double spacing = (settings.upper - settings.lower) / static_cast<double>(last);
-    double previous_k = settings.lower;
-    bool in_stretch = false;
-
-    for (std::size_t i = 0; i <= last; ++i) {
-        const double k = (i == last) ? settings.upper
-                                     : settings.lower + static_cast<double>(i) * spacing;
-        const double g = g_at(k);
-
-        if (i == 0 || g < report.least_g) {
-            report.least_g = g;
-            report.least_g_at = k;
-        }
-
-        const bool negative = g < 0.0;
-        if (negative && !in_stretch) {
-            NegativeStretch stretch{};
-            if (i == 0) {
-                stretch.lower = settings.lower;
-                stretch.lower_is_range_end = true;
-            } else {
-                stretch.lower = root_between(previous_k, k);
-            }
-            report.negative_stretches.push_back(stretch);
-            in_stretch = true;
-        } else if (!negative && in_stretch) {
-            report.negative_stretches.back().upper = root_between(previous_k, k);
-            in_stretch = false;
-        }
-        previous_k = k;
-    }
-    if (in_stretch) {
-        report.negative_stretches.back().upper = settings.upper;
-        report.negative_stretches.back().upper_is_range_end = true;
-    }
-
-    if (report.left_wing_too_steep || report.right_wing_too_steep) {
-        report.verdict = ButterflyVerdict::WingTooSteep;
-    } else if (!report.negative_stretches.empty()) {
-        report.verdict = ButterflyVerdict::NegativeDensity;
-    } else {
-        report.verdict = ButterflyVerdict::NoneFound;
-    }
-    return report;
+    return detail::svi_butterfly_test([&](double k) { return evaluate(slice, least, k); },
+                                      detail::svi_left_wing_slope(slice.b, slice.rho),
+                                      detail::svi_right_wing_slope(slice.b, slice.rho), settings);
 }
 
 }  // namespace touchstone

@@ -1,0 +1,407 @@
+# T8 batch 1 · outputs
+
+All runs on this machine (Windows 11, RelWithDebInfo) unless they say CI:
+  g++ 15.2.0 (MinGW-w64)
+  clang++ 22.1, --target=x86_64-w64-mingw32 -Wno-error=c2y-extensions -Wno-error=#warnings
+  Python 3 through uv (--frozen), QuantLib-Python 1.43
+  Emscripten 6.0.13, Node 22
+
+Before: main at af1b934 with this batch's brief (commit 12f7c87 changes only ROADMAP.md and
+the brief), built in build-t8-base-gcc and build-t8-base-clang.
+After: m/T8 at 75ff912, built in build-t8-gcc and build-t8-clang. The log's own commit
+changes no code.
+
+## 1. The whole native suite, before and after
+
+|                | before                                    | after                                     |
+|----------------|-------------------------------------------|-------------------------------------------|
+| ctest, g++     | 21/21 passed                              | 23/23 passed                              |
+| ctest, clang   | 21/21 passed                              | 23/23 passed                              |
+| doctest, g++   | 153 cases, 4,206,392 assertions, 0 failed | 183 cases, 4,206,998 assertions, 0 failed |
+| doctest, clang | 153 cases, 4,206,392 assertions, 0 failed | 183 cases, 4,206,998 assertions, 0 failed |
+
+The two new ctest entries are ts_minimise and ts_svi-fit. 183 = 153 + 12 (minimise) +
+18 (svi-fit) new cases. 4,206,998 = 4,206,392 + 96 + 510 assertions in the new suites, so the
+existing suites run exactly the assertions they ran before.
+
+### 1.1 g++, ctest, before
+ 1/21 Test  #1: ts_normal ........................   Passed    0.04 sec
+ 2/21 Test  #5: ts_limits ........................   Passed    0.10 sec
+ 3/21 Test  #4: ts_parity ........................   Passed    0.15 sec
+ 4/21 Test  #3: ts_closed-form ...................   Passed    0.17 sec
+ 5/21 Test  #8: ts_associations ..................   Passed    0.15 sec
+ 6/21 Test  #9: ts_tridiagonal ...................   Passed    0.04 sec
+ 7/21 Test  #2: ts_rng ...........................   Passed    0.40 sec
+ 8/21 Test #11: ts_implied-vol ...................   Passed    0.16 sec
+ 9/21 Test #12: ts_implied-vol-safeguarded .......   Passed    0.18 sec
+10/21 Test #13: ts_bump-greeks ...................   Passed    0.32 sec
+11/21 Test  #7: ts_euler .........................   Passed    5.60 sec
+12/21 Test #15: ts_three-way .....................   Passed   11.34 sec
+13/21 Test #16: ts_contract ......................   Passed    0.01 sec
+14/21 Test #17: ts_paths .........................   Passed    0.02 sec
+15/21 Test #18: ts_svi ...........................   Passed    0.03 sec
+16/21 Test #19: ts_svi-butterfly .................   Passed    0.32 sec
+17/21 Test #20: ts_svi-limits ....................   Passed    1.22 sec
+18/21 Test #14: ts_american ......................   Passed   19.26 sec
+19/21 Test #10: ts_pde ...........................   Passed   22.23 sec
+20/21 Test  #6: ts_monte-carlo ...................   Passed   39.03 sec
+21/21 Test #21: ts_all ...........................   Passed   97.71 sec
+100% tests passed, 0 tests failed out of 21
+Total Test time (real) = 116.47 sec
+
+### 1.2 g++, ctest, after
+ 1/23 Test  #1: ts_normal ........................   Passed    0.03 sec
+ 2/23 Test  #5: ts_limits ........................   Passed    0.11 sec
+ 3/23 Test  #4: ts_parity ........................   Passed    0.15 sec
+ 4/23 Test  #3: ts_closed-form ...................   Passed    0.17 sec
+ 5/23 Test  #8: ts_associations ..................   Passed    0.14 sec
+ 6/23 Test  #9: ts_tridiagonal ...................   Passed    0.02 sec
+ 7/23 Test  #2: ts_rng ...........................   Passed    0.38 sec
+ 8/23 Test #11: ts_implied-vol ...................   Passed    0.16 sec
+ 9/23 Test #12: ts_implied-vol-safeguarded .......   Passed    0.21 sec
+10/23 Test #13: ts_bump-greeks ...................   Passed    0.35 sec
+11/23 Test  #7: ts_euler .........................   Passed    5.80 sec
+12/23 Test #15: ts_three-way .....................   Passed   11.44 sec
+13/23 Test #16: ts_contract ......................   Passed    0.01 sec
+14/23 Test #17: ts_paths .........................   Passed    0.02 sec
+15/23 Test #18: ts_svi ...........................   Passed    0.03 sec
+16/23 Test #19: ts_svi-butterfly .................   Passed    0.30 sec
+17/23 Test #20: ts_svi-limits ....................   Passed    1.20 sec
+18/23 Test #21: ts_minimise ......................   Passed    0.02 sec
+19/23 Test #14: ts_american ......................   Passed   18.92 sec
+20/23 Test #10: ts_pde ...........................   Passed   21.95 sec
+21/23 Test #22: ts_svi-fit .......................   Passed    4.59 sec
+22/23 Test  #6: ts_monte-carlo ...................   Passed   37.94 sec
+23/23 Test #23: ts_all ...........................   Passed   94.80 sec
+100% tests passed, 0 tests failed out of 23
+Total Test time (real) = 114.85 sec
+
+### 1.3 clang, ctest, before
+ 1/21 Test  #1: ts_normal ........................   Passed    0.04 sec
+ 2/21 Test  #5: ts_limits ........................   Passed    0.10 sec
+ 3/21 Test  #4: ts_parity ........................   Passed    0.19 sec
+ 4/21 Test  #3: ts_closed-form ...................   Passed    0.22 sec
+ 5/21 Test  #2: ts_rng ...........................   Passed    0.30 sec
+ 6/21 Test  #9: ts_tridiagonal ...................   Passed    0.03 sec
+ 7/21 Test  #8: ts_associations ..................   Passed    0.18 sec
+ 8/21 Test #11: ts_implied-vol ...................   Passed    0.18 sec
+ 9/21 Test #12: ts_implied-vol-safeguarded .......   Passed    0.19 sec
+10/21 Test #13: ts_bump-greeks ...................   Passed    0.33 sec
+11/21 Test  #7: ts_euler .........................   Passed    5.54 sec
+12/21 Test #15: ts_three-way .....................   Passed    8.93 sec
+13/21 Test #16: ts_contract ......................   Passed    0.02 sec
+14/21 Test #17: ts_paths .........................   Passed    0.02 sec
+15/21 Test #18: ts_svi ...........................   Passed    0.02 sec
+16/21 Test #14: ts_american ......................   Passed   13.93 sec
+17/21 Test #19: ts_svi-butterfly .................   Passed    0.32 sec
+18/21 Test #20: ts_svi-limits ....................   Passed    1.39 sec
+19/21 Test #10: ts_pde ...........................   Passed   16.53 sec
+20/21 Test  #6: ts_monte-carlo ...................   Passed   37.18 sec
+21/21 Test #21: ts_all ...........................   Passed   80.08 sec
+100% tests passed, 0 tests failed out of 21
+Total Test time (real) =  95.20 sec
+
+### 1.4 clang, ctest, after
+ 1/23 Test  #1: ts_normal ........................   Passed    0.26 sec
+ 2/23 Test  #5: ts_limits ........................   Passed    0.10 sec
+ 3/23 Test  #4: ts_parity ........................   Passed    0.17 sec
+ 4/23 Test  #3: ts_closed-form ...................   Passed    0.19 sec
+ 5/23 Test  #2: ts_rng ...........................   Passed    0.28 sec
+ 6/23 Test  #9: ts_tridiagonal ...................   Passed    0.02 sec
+ 7/23 Test  #8: ts_associations ..................   Passed    0.15 sec
+ 8/23 Test #11: ts_implied-vol ...................   Passed    0.16 sec
+ 9/23 Test #12: ts_implied-vol-safeguarded .......   Passed    0.18 sec
+10/23 Test #13: ts_bump-greeks ...................   Passed    0.33 sec
+11/23 Test  #7: ts_euler .........................   Passed    5.16 sec
+12/23 Test #15: ts_three-way .....................   Passed    8.60 sec
+13/23 Test #16: ts_contract ......................   Passed    0.01 sec
+14/23 Test #17: ts_paths .........................   Passed    0.02 sec
+15/23 Test #18: ts_svi ...........................   Passed    0.02 sec
+16/23 Test #19: ts_svi-butterfly .................   Passed    0.28 sec
+17/23 Test #14: ts_american ......................   Passed   13.52 sec
+18/23 Test #21: ts_minimise ......................   Passed    0.01 sec
+19/23 Test #20: ts_svi-limits ....................   Passed    1.30 sec
+20/23 Test #10: ts_pde ...........................   Passed   16.10 sec
+21/23 Test #22: ts_svi-fit .......................   Passed    3.76 sec
+22/23 Test  #6: ts_monte-carlo ...................   Passed   35.68 sec
+23/23 Test #23: ts_all ...........................   Passed   78.20 sec
+100% tests passed, 0 tests failed out of 23
+Total Test time (real) =  94.06 sec
+
+### 1.5 doctest's summary, the whole binary
+base-gcc:
+  [doctest] test cases:     153 |     153 passed | 0 failed | 0 skipped
+  [doctest] assertions: 4206392 | 4206392 passed | 0 failed |
+  [doctest] Status: SUCCESS!
+base-clang:
+  [doctest] test cases:     153 |     153 passed | 0 failed | 0 skipped
+  [doctest] assertions: 4206392 | 4206392 passed | 0 failed |
+  [doctest] Status: SUCCESS!
+g-gcc:
+  [doctest] test cases:     183 |     183 passed | 0 failed | 0 skipped
+  [doctest] assertions: 4206998 | 4206998 passed | 0 failed |
+  [doctest] Status: SUCCESS!
+g-clang:
+  [doctest] test cases:     183 |     183 passed | 0 failed | 0 skipped
+  [doctest] assertions: 4206998 | 4206998 passed | 0 failed |
+  [doctest] Status: SUCCESS!
+
+## 2. The existing suites print what they printed
+
+Each compiler's whole-binary output after was compared with its output before, line by line,
+file:line included (`diff before after`). The only lines of the before output that are not
+in the after output are doctest's two summary lines:
+gcc:
+  < [doctest] test cases:     153 |     153 passed | 0 failed | 0 skipped
+  < [doctest] assertions: 4206392 | 4206392 passed | 0 failed |
+clang:
+  < [doctest] test cases:     153 |     153 passed | 0 failed | 0 skipped
+  < [doctest] assertions: 4206392 | 4206392 passed | 0 failed |
+With line numbers stripped, g++ and clang print the same lines (0 lines differ).
+Warnings: none from g++; from clang only the two known kinds, -W#warnings and
+-Wc2y-extensions, from the third-party headers.
+
+## 3. The new tests' printed worst cases, beside their tolerances
+
+Section F's three tolerances:
+
+| # | What                                                        | Tolerance | g++ and clang, the same                                              |
+|---|-------------------------------------------------------------|-----------|----------------------------------------------------------------------|
+| 1 | an exact slice's five numbers, scaled                       | 1e-9      | 3.52e-12 (skew-730d, rho)                                            |
+| 2 | fitted vol against the market's quotes                      | 0.001     | 91d 0.00082109, 182d 0.000700921, 365d 0.000382718, 730d 4.22451e-05 |
+| 3 | fitted vol against QuantLib's fit (golden/svi_fit.json)     | 1e-4      | 91d 2.21858e-06, 182d 1.19943e-06, 365d 3.40822e-07, 730d 4.02826e-09 |
+
+Every line the two new suites print (g++; clang prints the same lines):
+
+tests/test_minimise.cpp:121: MESSAGE: bowl, two variables: 3.42e-11 from the centre in 163 evaluations; three variables: 4.65e-11 in 276; against 1e-08
+
+tests/test_minimise.cpp:133: MESSAGE: Rosenbrock: 3e-11 from (1, 1) in 263 evaluations, against 1e-08
+
+tests/test_minimise.cpp:205: MESSAGE: bowl with a NaN, a +inf and a -inf region: 4.52e-11 from the centre, against 1e-08
+
+tests/test_minimise.cpp:348: MESSAGE: a steep valley: within x_tolerance alone, 3.61e-10 from its floor in 42 evaluations; with f_tolerance 0 as well, 0 in 110
+
+tests/test_svi.cpp:1676: MESSAGE: the five numbers of an exact slice, scaled: worst 3.52e-12 against 1e-09 at [skew-730d] rho=-0.67000000000000004
+
+tests/test_svi.cpp:1694: MESSAGE: fitted vol against the market's quotes, worst by expiry: 91d 0.00082109, 182d 0.000700921, 365d 0.000382718, 730d 4.22451e-05; against 0.001
+
+tests/test_svi.cpp:1714: MESSAGE: fitted vol against QuantLib's fit, worst by expiry: 91d 2.21858e-06, 182d 1.19943e-06, 365d 3.40822e-07, 730d 4.02826e-09; against 0.0001
+
+tests/test_svi.cpp:1754: MESSAGE: the fit's five numbers against the recorded landing's, scaled: worst 4.7e-07 against 0.001 at [91d] m=0.10962
+    91d: a 0.00462523686, b 0.0144457636, rho -0.999, m 0.10961953, sigma 0.0474389414; rms 0.000466696393, sum of squares 2.39586075e-06 (recorded 2.39585672e-06); max 0.000821090049; on its limits: rho; 2387 evaluations from 12 starts
+    182d: a 0.0093732388, b 0.0250051493, rho -0.9805924, m 0.138071674, sigma 0.0785809092; rms 0.000354717837, sum of squares 2.01319591e-06 (recorded 2.01319775e-06); max 0.000700921121; on its limits: none; 2318 evaluations from 12 starts
+    365d: a 0.016520107, b 0.0432764099, rho -0.811600754, m 0.217123179, sigma 0.179724029; rms 0.000163435601, sum of squares 6.14357502e-07 (recorded 6.143605e-07); max 0.000382717628; on its limits: none; 2298 evaluations from 12 starts
+    730d: a 0.0245009238, b 0.0657866047, rho -0.674177713, m 0.393791322, sigma 0.407916436; rms 1.41393244e-05, sum of squares 6.19753529e-09 (recorded 6.19751394e-09); max 4.22451377e-05; on its limits: none; 2387 evaluations from 12 starts
+
+tests/test_svi.cpp:1768: MESSAGE: least g of each fitted slice: 91d 0.298497, 182d 0.306927, 365d 0.32252, 730d 0.354873
+
+tests/test_svi.cpp:1790: MESSAGE: vogt at the defaults: a 0, on its limits: a floor, largest error 0.0239
+    vogt with a floor of -0.1, its five numbers: worst 6.25e-13 against 1e-09 at [vogt] sigma=0.4153
+
+tests/test_svi.cpp:1809: MESSAGE: wide strikes, the five numbers, scaled: worst 4.37e-13 against 1e-09 at [skew-365d] sigma=0.17999999999999999
+
+tests/test_svi.cpp:1828: MESSAGE: a slice of sigma 300 at the market's strikes: largest error 5.55e-17, a 0.02 against 0.02
+
+tests/test_svi.cpp:1861: MESSAGE: the steep wing's slope as fitted, below 2:
+    wing-slope-2: 1.999999999998
+    wing-slope-2 mirrored: 1.9999999999979998
+    wing-slope-3: 1.9999999999980003
+    wing-slope-3 mirrored: 1.999999999998
+    wing-slope-4: 1.9999999999980003
+    wing-slope-4 mirrored: 1.9999999999980005
+
+tests/test_svi.cpp:1976: MESSAGE: |rho| at most 0.95: largest errors 0.000837 at 91d and 0.000724 at 182d; at 365d,
+    sigma at least 0.3: on sigma, a floor, largest error 0.00154064
+    sigma at least 0.3, from a start below it: on sigma, a floor, largest error 0.00154064
+    a at least 0.02: on rho, a floor, largest error 0.000992355
+    a at most a tenth of the largest total variance: on a ceiling, largest error 0.000862855
+    each wing below 0.05: on rho, left wing, sigma, largest error 0.0285092
+    the symmetric slice, each wing below 0.04: on left wing, right wing, sigma, largest error 0.0643255
+    a frown with rho held at 0: on flat, largest error 0.0414307
+
+tests/test_svi.cpp:2156: MESSAGE: three dips, each start alone: objective 0.00134 at m 0.0473; 0.00128 at m -0.437; 0.00134 at m 0.0473; the fit from all three: 0.00128 at m -0.437
+
+tests/test_svi.cpp:2244: MESSAGE: fit sweep: 528 fitted, 0 refused with a runtime_error, 0 with a report that is not finite
+
+
+(Some of these print three digits: the precision doctest's stream carries in the whole
+binary. Where a value is checked to more, the test checks it, not the print.)
+
+## 4. The verifiers
+
+Run with `uv run --frozen golden/verify_<name>.py` at 75ff912; each printed exactly what it
+printed at 25c2775 before the shared checks moved into verifier_common.py.
+
+### verify_bs_vanilla.py
+golden file : bs_vanilla.json
+schema      : touchstone/golden/bs_vanilla@1
+oracle      : QuantLib 1.43 (AnalyticEuropeanEngine on BlackScholesMertonProcess)
+cases       : 7200 main + 34 edge
+threshold   : 1e-13 of each quantity's natural scale
+
+schema conformance ...
+closed form against an independent erfc implementation ...
+put-call parity ...
+  3617 matched pairs
+sign and unit conventions ...
+
+worst deviation by field, in units of the quantity's natural scale:
+  price            1.540e-15   put S=60 K=90 vol=0.15 r=-0.005 q=0.05 T=91d
+  delta            1.010e-14   one-day-atm/put S=100 K=100 vol=0.2 r=0.03 q=0.01 T=1d
+  gamma            1.707e-14   call S=120 K=110 vol=0.05 r=0.05 q=0.02 T=730d
+  vega             2.250e-15   call S=120 K=120 vol=0.05 r=0.01 q=0.05 T=365d
+  theta            4.165e-16   one-day-deep-otm-call/put S=50 K=200 vol=0.2 r=0.03 q=0.01 T=1d
+  rho              4.987e-15   put S=100 K=100 vol=0.05 r=0.05 q=0.05 T=91d
+  dividend_rho     4.916e-15   call S=100 K=100 vol=0.05 r=0.05 q=0.05 T=91d
+  put-call parity  5.921e-16   call S=60 K=110 vol=0.6 r=0.05 q=0.02 T=365d
+
+PASS — 7234 cases x 7 fields, plus parity on 3617 pairs, all within 1e-13 of an independent implementation.
+
+### verify_american_vanilla.py
+independent CRR at 1200 steps vs the file: worst scaled deviation 1.037e-04 at put S=100.0 K=100.0 vol=0.6 r=-0.005 q=0.0 days=1826
+identity (call, q = 0, r >= 0): 108 rows, worst scaled deviation from the closed form 3.685e-09
+identity (put, r <= 0, q >= 0): 216 rows, worst scaled deviation from the closed form 4.849e-09
+American put-call bounds over 216 pairs with r >= 0 and q >= 0: worst breach of the lower bound 0.000e+00, of the upper bound 3.133e-13
+495 of 864 rows carry a material early-exercise premium; largest 22.8109
+
+OK — every row re-derived, both identities hold, every bound holds
+
+### verify_heston_quotes.py
+market file : heston_quotes_quantlib_2026-12-10.json
+schema      : touchstone/golden/heston_quotes@1
+oracle      : QuantLib 1.43 (AnalyticHestonEngine(model, 1e-12, 1000000): adaptive Gauss-Lobatto integration at a relative tolerance of 1e-12)
+quotes      : 81 at [91, 182, 365, 730] days
+thresholds  : Black reprice 1e-10 of max(|price|, 1); forward 1e-14 relative
+
+structure ...
+the quoting rule ...
+forwards, and every quote repriced by Black's formula ...
+
+    91 days: 11 quotes, strikes 70 to 120, forward 101.25437747901869
+   182 days: 16 quotes, strikes 60 to 135, forward 102.52448958663607
+   365 days: 23 quotes, strikes 50 to 160, forward 105.12710963760242
+   730 days: 31 quotes, strikes 50 to 200, forward 110.51709180756477
+  largest engine difference recorded: 1.055e-14
+
+worst deviation:
+  forward          0.000e+00   put K=70 T=91d
+  black reprice    1.491e-14   put K=90 T=182d
+
+PASS — 81 quotes: every forward within 1e-14, every price reproduced by Black's formula within 1e-10, and the quoting rule holds.
+
+### verify_svi_slice.py
+golden file : svi_slice.json
+schema      : touchstone/golden/svi_slice@1
+oracle      : QuantLib 1.43 (SviSmileSection(timeToExpiry, forward, sviParameters), .volatility(strike))
+rows        : 451 main + 56 edge
+threshold   : 1e-13 of max(|vol|, 1)
+
+structure ...
+every volatility re-derived from the formula, and QuantLib's guards ...
+  least total variance 6.000e-05; volatilities from 0.008301 to 2.547
+
+worst deviation:
+  vol              1.110e-16   cases/wing-slope-2 K=105 F=100
+
+PASS — 507 volatilities re-derived from the formula within 1e-13; no strike at QuantLib's floor and no total variance at or below zero.
+
+### verify_svi_fit.py
+golden file : svi_fit.json
+schema      : touchstone/golden/svi_fit@1
+oracle      : QuantLib 1.43 (SviInterpolatedSmileSection, vegaWeighted False)
+market      : heston_quotes_quantlib_2026-12-10.json
+rows        : 4 slices, 81 fitted volatilities
+thresholds  : vol 1e-13 of max(|vol|, 1); errors 1e-12; every max_error below 0.001
+
+structure, and the rows against the market's quotes ...
+every volatility re-derived from its slice, the errors, QuantLib's domain and guards ...
+
+    91 days: max_error 8.226447e-04, rms_error 4.891810e-04, rho -0.9999989998181806, end_criteria 3
+   182 days: max_error 7.021205e-04, rms_error 3.663498e-04, rho -0.9805257789159215, end_criteria 3
+   365 days: max_error 3.830584e-04, rms_error 1.671086e-04, rho -0.8115670287651408, end_criteria 3
+   730 days: max_error 4.224917e-05, rms_error 1.437305e-05, rho -0.674177199323636, end_criteria 3
+
+worst deviation:
+  vol              5.551e-17   K=75 T=91d
+  max_error        0.000e+00   91d
+  rms_error        0.000e+00   91d
+
+PASS — 81 fitted volatilities re-derived from their slices within 1e-13; every slice's errors reproduced within 1e-12 and below 0.001; every slice in QuantLib's domain, and no guard acted.
+
+## 5. The two digests on the committed golden/svi_fit.json
+
+Each is the SHA-256 of "\n".join(json.dumps([row[f] for f in FIELDS], separators=(",",":"))
+for row in rows), FIELDS the block's field list in the file.
+
+slices 4 81caeec0ab926af334df6e65d2d4dee6e147f141d476b2439ee31495fc40105b
+fits 81 6fb4d59a3dc04b074543c02187cca004f9f3143645dc637441ab78c1681d7b0a
+brief: slices 81caeec0ab926af334df6e65d2d4dee6e147f141d476b2439ee31495fc40105b
+brief: fits   6fb4d59a3dc04b074543c02187cca004f9f3143645dc637441ab78c1681d7b0a
+Both match. The file is CI's: the regenerated-golden artifact of run 48756732992, job
+"golden file", committed unchanged in 2b62e5a. Its SHA-256:
+253924bb8ce4e97271bf029094d405ba629884685c265c34b272b793a1541fad
+The file this machine writes has the same header and the same row structure; its numbers
+differ from Linux's in the last digits (digests d2c7b1e9… and 5c0686b9…), within 2e-9 in
+the parameters and 1.5e-8 in max_error.
+
+## 6. The evaluations and the time of one fit
+
+Each market expiry fitted at the default settings, twelve starts. A driver linked against
+build-t8-gcc's library, g++ -O2; the time is the median of 101 fits of the same quotes.
+
+91 a=0.004625237 b=0.014445764 rho=-0.999000000 m=0.109619530 sigma=0.047438941 max=0.000821090049 rms=0.000466696393 ss=2.395861e-06 evals=2387 ms=7.87 on[rho 1 L 0 R 0 sig 0 af 0 ac 0 flat 0]
+182 a=0.009373239 b=0.025005149 rho=-0.980592400 m=0.138071674 sigma=0.078580909 max=0.000700921121 rms=0.000354717837 ss=2.013196e-06 evals=2318 ms=2.42 on[rho 0 L 0 R 0 sig 0 af 0 ac 0 flat 0]
+365 a=0.016520107 b=0.043276410 rho=-0.811600754 m=0.217123179 sigma=0.179724029 max=0.000382717628 rms=0.000163435601 ss=6.143575e-07 evals=2298 ms=2.48 on[rho 0 L 0 R 0 sig 0 af 0 ac 0 flat 0]
+730 a=0.024500924 b=0.065786605 rho=-0.674177713 m=0.393791322 sigma=0.407916436 max=4.22451377e-05 rms=1.41393244e-05 ss=6.197535e-09 evals=2387 ms=2.96 on[rho 0 L 0 R 0 sig 0 af 0 ac 0 flat 0]
+
+## 7. The WebAssembly artifact
+
+`CMAKE_GENERATOR=Ninja wasm/build.sh`, then `node --test wasm/smoke.test.mjs`.
+
+main at af1b934:
+emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.13 (e13ee988ce3d87a738dd8f3661d02223308c412a), -O3; bytes
+
+                               .wasm      .mjs     total gzip -9 total
+catching on (shipped)         185674     29191    214865         69556
+catching off                  143402     29794    173196         60540
+
+budget                                            500000
+smoke test: tests 24, pass 24, fail 0
+
+m/T8 at 75ff912:
+emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.13 (e13ee988ce3d87a738dd8f3661d02223308c412a), -O3; bytes
+
+                               .wasm      .mjs     total gzip -9 total
+catching on (shipped)         185674     29191    214865         69556
+catching off                  143402     29794    173196         60540
+
+budget                                            500000
+smoke test: tests 24, pass 24, fail 0
+
+The shipped artifact is 214,865 bytes (69,556 gzipped) on both: wasm/binding.cpp gains
+nothing, so nothing of the fit is linked. At 25c2775 the .wasm was also compared byte for byte
+with main's (cmp): identical.
+
+## 8. CI
+
+Every push of m/T8 in this batch, with each job's result:
+
+https://github.com/GarethCooke/Touchstone/actions/runs/48756732992 (463145b)
+  gcc success · clang success · asan + ubsan success · wasm / build and smoke test success ·
+  wasm / the release's files, downloaded success · golden file failure, at "The SVI fit
+  generator still produces the committed file" only, as expected: the committed svi_fit.json
+  was this machine's. Its regenerated-golden artifact holds Linux's file, committed in 2b62e5a.
+
+https://github.com/GarethCooke/Touchstone/actions/runs/48761520873 (25c2775)
+  wasm / build and smoke test success · wasm / the release's files, downloaded success ·
+  golden file success · gcc failure · clang failure · asan + ubsan failure. Each failed one
+  assertion: tests/test_svi.cpp:1826, CHECK( found.slice.rho == -0.95 ), values -0.95 == -0.95.
+  On Linux d / c on the rho line fell one ulp inside the limit. Fixed in the library in 69650a2.
+
+https://github.com/GarethCooke/Touchstone/actions/runs/48762849323 (69650a2)
+  gcc success · clang success · asan + ubsan success · golden file success ·
+  wasm / build and smoke test success · wasm / the release's files, downloaded success
+
+https://github.com/GarethCooke/Touchstone/actions/runs/48769795660 (75ff912, the last code)
+  gcc success · clang success · asan + ubsan success · golden file success ·
+  wasm / build and smoke test success · wasm / the release's files, downloaded success

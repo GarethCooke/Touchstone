@@ -56,7 +56,7 @@ from pathlib import Path
 
 import numpy as np
 
-from verifier_common import check_rows, norm_cdf
+from verifier_common import check_counts, check_rows, check_schema, norm_cdf
 
 SCHEMA_ID = "touchstone/golden/american_vanilla@1"
 
@@ -170,11 +170,9 @@ def describe(case: dict) -> str:
 
 
 def check_structure(doc: dict) -> None:
-    if doc.get("schema") != SCHEMA_ID:
-        fail(f"schema is {doc.get('schema')!r}, expected {SCHEMA_ID!r}")
+    check_schema(doc, SCHEMA_ID, fail)
     cases = doc["cases"]
-    if len(cases) != doc["counts"]["cases"]:
-        fail(f"counts.cases says {doc['counts']['cases']}, the file holds {len(cases)}")
+    check_counts(doc, ("cases",), fail)
 
     axes = doc["axes"]
     expected = set(

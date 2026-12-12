@@ -34,7 +34,13 @@ import math
 import sys
 from pathlib import Path
 
-from verifier_common import Report, black_scholes_merton, check_rows, scaled_difference
+from verifier_common import (
+    Report,
+    black_scholes_merton,
+    check_rows,
+    check_schema,
+    scaled_difference,
+)
 
 SCHEMA_ID = "touchstone/golden/heston_quotes@1"
 PATTERN = "heston_quotes_quantlib_*.json"
@@ -57,8 +63,7 @@ def find_file() -> Path | None:
 
 
 def check_structure(doc: dict, report: Report) -> None:
-    if doc.get("schema") != SCHEMA_ID:
-        report.fail(f"schema is {doc.get('schema')!r}, expected {SCHEMA_ID!r}")
+    check_schema(doc, SCHEMA_ID, report.fail)
     quotes = doc["quotes"]
     check_rows("quotes", quotes, set(doc["fields"]), report.fail, describe)
 

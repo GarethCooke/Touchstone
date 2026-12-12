@@ -49,6 +49,7 @@ from generator_common import (
     oracle_calendar,
     oracle_identity,
     output_arguments,
+    require_days_over_365,
     serialise,
     use_evaluation_date,
     write_output,
@@ -142,8 +143,9 @@ def quote_expiry(
     rate_curve, dividend_curve = flat_curve(RATE), flat_curve(DIVIDEND_YIELD)
     expiry = expiry_date(expiry_days)
     years = expiry_years(expiry_days)
-    if DAY_COUNT.yearFraction(EVALUATION_DATE, expiry) != years:
-        raise RuntimeError(f"QuantLib's year fraction at {expiry_days} days is not days/365")
+    require_days_over_365(
+        expiry_days, DAY_COUNT.yearFraction(EVALUATION_DATE, expiry), "year fraction"
+    )
 
     discount = rate_curve.discount(expiry)
     forward = SPOT * dividend_curve.discount(expiry) / discount

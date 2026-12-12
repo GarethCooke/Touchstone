@@ -1,0 +1,48 @@
+# git diff --stat af1b934 feb3b16
+#
+# af1b934 is main, where m/T8 branched. feb3b16 is the last commit before the evidence pack.
+# The pack's own commit adds docs/evidence/T8/summary.md, review.md, build.txt, tests.txt,
+# diff.txt and batch-2/log.md, and nothing else.
+
+ .github/workflows/ci.yml               |   23 +-
+ ARCHITECTURE.md                        |  234 +++-
+ CMakeLists.txt                         |    8 +-
+ README.md                              |   45 +-
+ ROADMAP.md                             |    5 +-
+ docs/briefs/T8-batch-1-fit.md          |  457 ++++++
+ docs/briefs/T8-batch-2-surface.md      |  503 +++++++
+ docs/evidence/T7/batch-2/log.md        |    2 +-
+ docs/evidence/T7/review.md             |    2 +-
+ docs/evidence/T7/summary.md            |    2 +-
+ docs/evidence/T8/batch-1/log.md        |  208 +++
+ docs/evidence/T8/batch-1/outputs.txt   |  407 ++++++
+ docs/evidence/T8/batch-1/review.md     |  112 ++
+ docs/evidence/T8/claims.md             |  125 ++
+ golden/README.md                       |   13 +-
+ golden/SVI-SCHEMA.md                   |  149 +-
+ golden/generate_heston_quotes.py       |    6 +-
+ golden/generate_svi_fit.py             |  197 +++
+ golden/generator_common.py             |   10 +
+ golden/svi_fit.json                    |  182 +++
+ golden/verifier_common.py              |   71 +-
+ golden/verify_american_vanilla.py      |    8 +-
+ golden/verify_bs_vanilla.py            |   10 +-
+ golden/verify_heston_quotes.py         |   11 +-
+ golden/verify_svi_fit.py               |  171 +++
+ golden/verify_svi_slice.py             |   37 +-
+ include/touchstone/detail/callable.hpp |    2 +-
+ include/touchstone/detail/scales.hpp   |   49 +
+ include/touchstone/detail/svi_scan.hpp |  155 ++
+ include/touchstone/minimise.hpp        |  269 ++++
+ include/touchstone/svi.hpp             |   22 +-
+ include/touchstone/svi_fit.hpp         |  161 +++
+ include/touchstone/svi_surface.hpp     |  205 +++
+ src/svi.cpp                            |  159 +--
+ src/svi_fit.cpp                        |  592 ++++++++
+ src/svi_surface.cpp                    |  230 +++
+ tests/CMakeLists.txt                   |    7 +-
+ tests/row_inputs.hpp                   |    7 +-
+ tests/test_american.cpp                |    2 +-
+ tests/test_minimise.cpp                |  362 +++++
+ tests/test_svi.cpp                     | 2416 +++++++++++++++++++++++++++++++-
+ 41 files changed, 7344 insertions(+), 292 deletions(-)

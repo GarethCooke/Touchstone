@@ -1,7 +1,9 @@
 # Touchstone
 
-A C++20 pricing and risk library for European vanilla options. Version 1.1.0: complete for
-its v1 scope, and built for the browser as a WebAssembly module.
+A C++20 pricing and risk library for European vanilla options, with one underlying's
+volatility surface. Version 1.1.0 is the latest release: complete for its v1 scope, and built
+for the browser as a WebAssembly module. The volatility surface is in the repository on top of
+it, and in no release until the next.
 
 It prices European calls and puts on one underlying, with a constant rate and volatility and
 a dividend yield, three ways, independent in method though not in every line
@@ -27,6 +29,23 @@ any pricer; sample paths of Brownian motion and geometric Brownian motion, drawn
 same seeded stream the tutorial's demos use, one path from a seed or a whole sample from the
 stream's normals; and the closed form at many points in one call.
 
+And one underlying's volatility surface, as raw SVI slices:
+
+- a slice's total variance with its slope and curvature, its volatility and the density it
+  implies, its volatilities within 1e-12 of QuantLib's `SviSmileSection` on every row of the
+  reference file, in volatility and relative where the volatility is above one;
+- the fit of one expiry's quotes to a slice, within 0.001 in volatility of every quote of a
+  market generated from a Heston model, and within 1e-4 in volatility of QuantLib's own SVI
+  fit of it;
+- the butterfly test of a smile and the calendar test between neighbouring slices, each a
+  scan of a stated range, whose findings agree in sign with butterflies and calendar spreads
+  of closed-form prices at every point compared;
+- slices joined across expiries by a straight line in total variance, and a European vanilla
+  priced from the surface, which reprices each of the generated market's 81 quotes within
+  0.02 in price, on a spot of 100.
+
+The surface is not yet in the WebAssembly module.
+
 Touchstone is one half of a pair. The other half is
 [touchstone.garethcooke.com](https://touchstone.garethcooke.com), a tutorial for developers who work
 alongside quants, whose checks are this library's tests and whose demos run on it, compiled
@@ -36,8 +55,9 @@ no-arbitrage; only nonlinear payoffs need stochastic calculus.
 **[`ARCHITECTURE.md`](ARCHITECTURE.md)** describes how the library is built, what it holds
 itself to, what it does not claim, one machine's timings of its five entry points, and its
 history. Every claim in it is numbered against the test or file that holds it in
-[`docs/evidence/T5/claims.md`](docs/evidence/T5/claims.md), and those 1.1.0 added or changed
-in [`docs/evidence/T6/claims.md`](docs/evidence/T6/claims.md).
+[`docs/evidence/T5/claims.md`](docs/evidence/T5/claims.md); those 1.1.0 added or changed in
+[`docs/evidence/T6/claims.md`](docs/evidence/T6/claims.md); and those the volatility surface
+added or changed in [`docs/evidence/T8/claims.md`](docs/evidence/T8/claims.md).
 
 ## Governance
 
@@ -47,7 +67,7 @@ This repository is governed by documents, not convention. Read them before chang
 |---|---|
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | How the library is built, what it claims and what it does not, and its history. |
 | [`CONSTITUTION.md`](CONSTITUTION.md) | Normative. Truth, publication, architecture invariants (I1–I22); session and tollgate protocol; the amendment log. |
-| [`ROADMAP.md`](ROADMAP.md) | Milestones T0–T6 for this repository, each with entry, deliverables, exit criteria and tollgate. |
+| [`ROADMAP.md`](ROADMAP.md) | Milestones T0–T9 for this repository, each with entry, deliverables, exit criteria and tollgate. |
 | [`docs/tech-decisions-v1.md`](docs/tech-decisions-v1.md) | Why each technology was chosen, and what was rejected. |
 | [`docs/quant-learn-index-v1.md`](docs/quant-learn-index-v1.md) | The tutorial curriculum this library serves. |
 | [`docs/evidence/`](docs/evidence/) | One pack per completed milestone: what was done, why, and the proof. |
@@ -60,7 +80,9 @@ the code:
   Touchstone does not link QuantLib, and will not.
 - **Correctness is three-way agreement** (I20). Closed form, Monte Carlo and finite
   differences must agree within stated tolerances; analytic and bump Greeks likewise; Monte
-  Carlo standard error is reported, never hidden.
+  Carlo standard error is reported, never hidden. A fitted surface reprices its quotes within
+  a stated tolerance, and its no-arbitrage tests agree two ways: from the parametrisation and
+  from closed-form prices.
 
 ## Status
 
@@ -76,6 +98,8 @@ Milestones are ticked in `ROADMAP.md` when their tollgate passes.
 | T4 — WASM artifact | passed — [evidence](docs/evidence/T4/) |
 | T5 — architecture write-up, `v1.0.0` | passed — [evidence](docs/evidence/T5/) |
 | T6 — what the demos need from the browser build, `v1.1.0` | passed — [evidence](docs/evidence/T6/) |
+| T7 — the SVI slice | passed — [evidence](docs/evidence/T7/) |
+| T8 — the fit and the surface | passed — [evidence](docs/evidence/T8/) |
 
 ## Layout
 
@@ -86,7 +110,8 @@ tests/               doctest suites, one per claim; see the table below
 wasm/                the WebAssembly binding, its build script and its Node smoke test
 bench/               the timing harness behind ARCHITECTURE.md's timings
 third_party/         doctest and nlohmann/json, single headers, test target only
-golden/              the oracle: QuantLib-generated reference values the C++ tests read
+golden/              the oracle: QuantLib-generated reference values the C++ tests read, and
+                     the generated market the surface is fitted to
 experiments/         numpy scripts behind the tutorial's Part 2 pages, each with its JSON result
 docs/                the curriculum, the technology decisions, and the evidence packs
 ```
@@ -128,6 +153,14 @@ failure in each would mean:
 | `ts_bump-greeks` | A bumped Greek disagrees with its analytic counterpart beyond what the bump size allows. |
 | `ts_three-way` | Closed form, Monte Carlo and the grid do not agree within their stated tolerances. |
 | `ts_contract` | An American contract compiles where only a European one can be priced. This suite fails by not compiling. |
+| `ts_svi` | A slice's volatility differs from QuantLib's on a row of `golden/svi_slice.json`, its slope or curvature from differences of its value, or its forward and coordinate from the closed form's. |
+| `ts_svi-butterfly` | The density or the sign of `g` disagrees with butterflies of closed-form prices, or the butterfly test misses or misplaces what is there. |
+| `ts_svi-limits` | A slice, a strike or the scan's settings is accepted or refused at the wrong boundary, or an accepted slice gives a NaN or a total variance at or below zero. |
+| `ts_minimise` | Nelder and Mead's simplex does not take the steps its coefficients make, stops on one test without the other, or does not find a known minimum. |
+| `ts_svi-fit` | The fit does not recover an exact slice, misses the market's quotes or QuantLib's own fit, gives a different slice for the same quotes, or breaks a limit it was given. |
+| `ts_svi-surface` | The surface at a slice's expiry is not the slice, the join is not the straight line its known answers say, or a vanilla priced from the fitted surface misses its quote. |
+| `ts_svi-calendar` | The calendar test misses or misplaces a crossing, gets its verdict wrong, or disagrees in sign with calendar spreads of closed-form prices. |
+| `ts_svi-surface-limits` | A surface, an expiry or a scan setting is accepted or refused at the wrong boundary, or an accepted surface gives a NaN. |
 | `ts_all` | Everything above in one run, so a mistyped filter cannot leave a suite unrun. |
 
 ## The WebAssembly side

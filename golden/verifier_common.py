@@ -1,5 +1,6 @@
 """What the golden verifiers share: the normal distribution, the closed form, the comparison
-rule, the structural checks every file's rows must pass, and the report.
+rule, the structural checks every file's rows must pass, the raw SVI formula with QuantLib's
+guards and domain, and the report.
 
 The verifiers are the check on the generators, so nothing here imports QuantLib, and nothing
 here imports ``generator_common``, which does. A verifier run as
@@ -77,8 +78,8 @@ def check_rows(
     fail: Callable[[str], None],
     describe: Callable[[dict], str],
 ) -> None:
-    """Every row carries exactly ``fields``, every number is finite, and
-    ``expiry_years`` is exactly ``expiry_days / 365``."""
+    """Every row carries exactly ``fields``, every number is finite, and, where a row
+    carries ``expiry_years``, it is exactly ``expiry_days / 365``."""
     for row in rows:
         if set(row) != fields:
             fail(f"{block}: field set mismatch at {describe(row)}")
@@ -86,8 +87,70 @@ def check_rows(
         for key, value in row.items():
             if isinstance(value, float) and not math.isfinite(value):
                 fail(f"{block}: non-finite {key} at {describe(row)}")
-        if row["expiry_years"] != row["expiry_days"] / 365.0:
+        if "expiry_years" in row and row["expiry_years"] != row["expiry_days"] / 365.0:
             fail(f"{block}: expiry_years is not days/365 at {describe(row)}")
+
+
+def check_schema(doc: dict, schema_id: str, fail: Callable[[str], None]) -> None:
+    """The file names the schema its verifier reads."""
+    if doc.get("schema") != schema_id:
+        fail(f"schema is {doc.get('schema')!r}, expected {schema_id!r}")
+
+
+def check_counts(
+    doc: dict, blocks: Iterable[str], fail: Callable[[str], None], total: bool = False
+) -> None:
+    """The file's ``counts`` are exactly its blocks' lengths and, with ``total``, their sum."""
+    counts = {block: len(doc[block]) for block in blocks}
+    if total:
+        counts["total"] = sum(counts.values())
+    if doc["counts"] != counts:
+        fail(f"counts {doc['counts']} do not match {counts}")
+
+
+# --------------------------------------------------------------------------------------
+# Raw SVI, and QuantLib's evaluation of it
+# --------------------------------------------------------------------------------------
+# SviSmileSection's least strike: below it, QuantLib evaluates at this strike instead.
+QUANTLIB_LEAST_STRIKE = 1e-6
+
+
+def svi_total_variance(a: float, b: float, rho: float, m: float, sigma: float, k: float) -> float:
+    """Raw SVI, Gatheral and Jacquier (2014) equation 3.1."""
+    return a + b * (rho * (k - m) + math.sqrt((k - m) * (k - m) + sigma * sigma))
+
+
+def svi_guards_acted(strike: float, w: float, where: str, fail: Callable[[str], None]) -> bool:
+    """Whether either of QuantLib's two guards acted at a strike whose total variance is ``w``.
+
+    ``SviSmileSection`` evaluates ``sqrt(max(0, w(ln(max(K, 1e-6) / F)) / T))``: a strike
+    below 1e-6 is treated as 1e-6, and a negative total variance as zero. A value where either
+    acted is a value of the guard, not of the formula. Each that acted is reported to ``fail``.
+    """
+    acted = False
+    if not strike > QUANTLIB_LEAST_STRIKE:
+        fail(f"strike at or below QuantLib's least strike at {where}")
+        acted = True
+    if not w > 0.0:
+        fail(f"total variance {w:.3e} is not positive at {where}")
+        acted = True
+    return acted
+
+
+def check_quantlib_svi_domain(
+    a: float, b: float, rho: float, sigma: float, where: str, fail: Callable[[str], None]
+) -> None:
+    """QuantLib 1.43's ``checkSviParameters``: the slices its ``SviSmileSection`` accepts."""
+    if not b >= 0.0:
+        fail(f"b {b!r} is negative at {where}")
+    if not abs(rho) < 1.0:
+        fail(f"|rho| {abs(rho)!r} is not below 1 at {where}")
+    if not sigma > 0.0:
+        fail(f"sigma {sigma!r} is not positive at {where}")
+    if not a + b * sigma * math.sqrt(1.0 - rho * rho) >= 0.0:
+        fail(f"the least total variance a + b sigma sqrt(1 - rho^2) is negative at {where}")
+    if not b * (1.0 + abs(rho)) <= 4.0:
+        fail(f"b (1 + |rho|) {b * (1.0 + abs(rho))!r} is above 4 at {where}")
 
 
 class Report:
