@@ -1,44 +1,61 @@
-# T9 · build
+# T9 · build — brought to the close
 
-This machine: Windows 11 Pro 10.0.26300. §1 and §2 are fresh builds: a new build directory each,
-configured and built from nothing at 50ba9cb, the review's closure and the last commit with code
-in it. The evidence pack's own commit changes no code. Build type RelWithDebInfo, generator
-Ninja. Warnings are errors in both, as CMakeLists.txt has them, except the two kinds noted for
-clang.
+This machine: Windows 11 Pro 10.0.26300. The close's builds are of 1803ba7, the last commit with
+code in it: number() in src/svi_surface.cpp written without a stream (da151f3), and, after the
+review, measuring its text before writing it. The commits after it change only documents and
+this pack. §1 and §2 are fresh builds, a new build directory each,
+configured and built from nothing. Build type RelWithDebInfo, generator Ninja. Warnings are
+errors in both, as CMakeLists.txt has them, except the two kinds noted for clang.
+
+The first session's record of its own builds, at 50ba9cb, is this file at 5177c3b.
 
 ## 1. g++ 15.2.0 (MinGW-Builds)
 
-  cmake -S . -B build-t9-final-gcc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+  cmake -S . -B build-t9m-c-gcc -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
         -DCMAKE_CXX_COMPILER=g++
-  cmake --build build-t9-final-gcc
+  cmake --build build-t9m-c-gcc
 
   [60/60] Linking CXX executable tests\touchstone_tests.exe
   warnings: 0
   exit 0
 
-The same 60 steps as main's build at 11ae702 (build-t9-base-gcc: 60 steps, 0 warnings).
+The same 60 steps and 0 warnings as 5177c3b's build (build-t9m-base-gcc), section A's
+(build-t9m-a-gcc, at 8a7e67a) and section B's (build-t9m-b-gcc, at da151f3). On this machine
+g++ has to be run from PowerShell: from Git Bash it fails to compile even an empty file, so
+CMake's compiler check fails there.
 
 ## 2. clang++ 22.1.7
 
-  cmake -S . -B build-t9-final-clang -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+  cmake -S . -B build-t9m-c-clang -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
         -DCMAKE_CXX_COMPILER=clang++
         "-DCMAKE_CXX_FLAGS=--target=x86_64-w64-mingw32 -Wno-error=c2y-extensions -Wno-error=#warnings"
         -DCMAKE_EXE_LINKER_FLAGS=-pthread
-  cmake --build build-t9-final-clang
+  cmake --build build-t9m-c-clang
 
   [60/60] Linking CXX executable tests\touchstone_tests.exe
-  warnings: 1133 (1113 -Wc2y-extensions, 20 -W#warnings); 0 name src/ or include/
+  warnings: 1136 (1116 -Wc2y-extensions, 20 -W#warnings); 0 name src/ or include/
   exit 0
 
-The two -Wno-error flags are this machine's, as at T7 and T8: clang 22 against MinGW's libstdc++
-warns on <ciso646> (-W#warnings), and on doctest's __COUNTER__ (-Wc2y-extensions). main's build
-at 11ae702 gave 1120 of the same two kinds; the 13 more are __COUNTER__ in the checks the tests
-gained. CI's clang 18 has neither and builds with every warning an error (§5).
+The two -Wno-error flags are this machine's, as before: clang 22 against MinGW's libstdc++
+warns on <ciso646> (-W#warnings), and on doctest's __COUNTER__ (-Wc2y-extensions). 5177c3b's
+build gave 1133 of the same two kinds; the 3 more are __COUNTER__ in section A's new case,
+at 8a7e67a, da151f3 and here alike. CI's clang 18 has neither and builds with every warning an error (§5).
 
 ## 3. The library itself
 
-git diff 11ae702 50ba9cb -- include src prints nothing. The ten object files of the library,
-built at -O3 from 11ae702 and from this branch, are byte-identical (timing.txt §3).
+  git diff --stat 11ae702 1803ba7 -- src include
+   src/svi_surface.cpp | 28 ++++++++++++++++++++++------
+
+The one change since main: number() and its #include lines (<iomanip> and <sstream> out,
+<cstdio> in). No other line under src/ or include/ changes.
+
+  grep -rnE "#include <(sstream|iomanip|iostream|ostream|istream|fstream|locale)>" src include
+
+prints nothing (exit 1): no file under src/ or include/ includes any of the seven.
+
+The ten library objects at -O3, built from this commit and from main's sources at 11ae702:
+nine byte-identical; svi_surface.cpp.obj differs. What differs, function by function, is in
+timing.txt §3.
 
 ## 4. WebAssembly
 
@@ -46,104 +63,154 @@ built at -O3 from 11ae702 and from this branch, are byte-identical (timing.txt �
   CMAKE_GENERATOR=Ninja wasm/build.sh
 
 emcc 6.0.13 (e13ee988ce3d87a738dd8f3661d02223308c412a), -O3. Node v24.13.1 for the smoke test.
-wasm/build.sh's table, this branch and main (11ae702, built the same way); bytes:
+wasm/build.sh's table; bytes. Each row a fresh build (build-wasm and build-wasm-noexcept
+removed first); main's from `git archive 11ae702` into a directory of its own, built the same
+way, its .wasm reproducing the first session's sha256 69a33646... byte for byte.
 
-                               .wasm      .mjs     total gzip -9 total
-  this branch
-  catching on (shipped)       389889     31085    420974        137861
-  catching off                319889     31688    351577        123826
+                                  .wasm      .mjs     total gzip -9 total
   main, 11ae702
-  catching on (shipped)       185674     29191    214865         69556
-  catching off                143402     29794    173196         60540
+  catching on (shipped)          185674     29191    214865         69556
+  catching off                   143402     29794    173196         60540
+  5177c3b, with the stream
+  catching on (shipped)          389889     31085    420974        137861
+  catching off                   319889     31688    351577        123826
+  da151f3, std::snprintf into a buffer of 25
+  catching on (shipped)          275024     29191    304215         92975
+  catching off                   212052     29794    241846         82118
+  this head, 1803ba7, std::snprintf measuring first
+  catching on (shipped)          275050     29191    304241         93016
+  catching off                   212077     29794    241871         82079
 
-  budget                                          500000
+  budget                                             500000
 
-The shipped pair is 420,974 bytes against main's 214,865 and the budget of 500,000: 79,026
-bytes under it. Built with exception catching off it would be 351,577. Where the 206,109
-bytes more come from is §6.
+The shipped pair is 304,241 bytes: 116,733 fewer than with the stream, 89,376 more than
+main's, and 195,759 under the budget. Built with exception catching off it would be 241,871.
+Measuring before writing cost 26 bytes against da151f3's buffer.
+5177c3b's rows reproduce the first session's (this file at 5177c3b, §4) byte for byte, sums
+included.
 
-sha256, this machine's build:
+The candidates for number() before the review, each built in place of the committed one and
+measured the same way; the first was committed at da151f3, and the review's closure changed
+it to measure its text first (the rows above):
+
+                                  .wasm      .mjs     total gzip -9 total
+  std::snprintf, "%.17g"
+  catching on (shipped)          275024     29191    304215         92975
+  catching off                   212052     29794    241846         82118
+  std::to_chars, general, 17
+  catching on (shipped)          381732     29191    410923        139768
+  catching off                   318707     29794    348501        128467
+
+std::to_chars saves 10,051 bytes against the stream; std::snprintf saves 116,759.
+
+sha256, this machine's build of this head:
+  1e68d8891e925c3317ff23dd6c77374a00e1951b2f31c0037929b44ffba9344b  touchstone.wasm
+  1dadc3f4be464f2d88095ccb2d3e73a9e3429d27120446f9354517b92ef62348  touchstone.mjs
+  57ae62634a3dcdd2aec953de3024d9a67bf45d67ecef379065e4845796c8107f  touchstone.wasm, catching off
+  dddfdc5d3d235cfa45ab2bc8d4dccbdc05806ed38f42e4a9f02c449688ab5bfc  touchstone.mjs, catching off
+
+of da151f3:
+  48feefe00ca6d93670d5e75ed8a315b58c7825d325521e2e2c616eed1e4893e8  touchstone.wasm
+  1dadc3f4be464f2d88095ccb2d3e73a9e3429d27120446f9354517b92ef62348  touchstone.mjs
+
+and of 5177c3b, as the first session recorded them:
   3eb224fe8b98128a5535c2fcb59fb3f9e4518739faa55581b5f0640c74c9f05b  touchstone.wasm
   aa2d235b7287e36a23866a78e8079865ca21b674581ec52604fb5d4d5dfe2c0f  touchstone.mjs
-  ed47d935aa8c165e4737a5afd573022bbb829c95d2400db9711a5418ea17a47f  touchstone.wasm, catching off
-  2f35d626773f8a5fa6cfa03c27dc5f66d1694d1444cba0424ecb0b25fd7a6e42  touchstone.mjs, catching off
 
-CI's artifact touchstone-wasm, runs 49029845847 (695072c) and 49033201307 (50ba9cb), SHA256SUMS:
-  99ba1c57ab5cbd64033b432d8127635e0b8057cece45c44eaa5b0bc3cc5b2536  touchstone.mjs
-  3eb224fe8b98128a5535c2fcb59fb3f9e4518739faa55581b5f0640c74c9f05b  touchstone.wasm
+CI's artifact of this head: §5.
 
-The .wasm is the same bytes here and in CI. The .mjs differs by two bytes, at two line ends:
-wasm/errors.post.js, which the link appends, is checked out on this machine with CRLF line ends
-(its attribute is text=auto; git ls-files --eol shows i/lf w/crlf), and on CI's Linux with LF.
-CI's 31,083 bytes are this build's 31,085 less the two carriage returns. The difference is the
-checkout's, not the build's, and predates T9.
+The .mjs here is checked out with wasm/errors.post.js at CRLF line ends (text=auto), as the
+first session found, so the local .mjs is 2 bytes longer than CI's; the .wasm is the same
+bytes. That predates T9 and is unchanged.
 
-The version follows from CMakeLists.txt by itself (brief section G.1):
-
-  CMakeLists.txt:            project(touchstone VERSION 1.2.0 ...)
-  this build, in Node:       touchstone.version = 1.2.0
-  CI's artifact, 49033201307: touchstone.version = 1.2.0
-  the smoke test:            ✔ the module says which version of the library it is: the project's
+The version: CMakeLists.txt is still at 1.2.0; the smoke test's "the module says which
+version of the library it is: the project's" passes on this build (tests.txt §8).
 
 ## 5. CI
 
-Every push of m/T9 ran the six jobs of .github/workflows/ci.yml and wasm.yml, all passing:
+This session pushed m/T9 once before this pack, at 78be53e, carrying all seven of its commits
+from 8a7e67a to 78be53e. The push and the pull request each ran the six jobs of
+.github/workflows/ci.yml and wasm.yml, all passing:
 
-  run          commit   gcc  clang  asan + ubsan  golden file  wasm build and smoke  downloaded
-  49026043167  2df2e1c  ok   ok     ok            ok           ok                    ok
-  49027323787  5ba81a7  ok   ok     ok            ok           ok                    ok
-  49028482345  b61bc0a  ok   ok     ok            ok           ok                    ok
-  49029845847  695072c  ok   ok     ok            ok           ok                    ok
-  49033201307  50ba9cb  ok   ok     ok            ok           ok                    ok
+  run          event         commit   gcc  clang  asan + ubsan  golden file  wasm build and smoke  downloaded
+  49127823523  push          78be53e  ok   ok     ok            ok           ok                    ok
+  49127827350  pull_request  78be53e  ok   ok     ok            ok           ok                    ok
 
-2df2e1c is the record's commit before it was amended to carry CI's bytes (tests.txt §3). The
-run on the evidence pack's own commit is reported in summary.md and in the pull request.
+The first session's runs, from 2df2e1c to 50ba9cb, are in this file at 5177c3b. The run on
+this pack's own commit is reported in the pull request.
 
-## 6. What the shipped module links (brief section G.2)
+CI's artifacts from run 49127823523:
 
-Method: docs/briefs/third-party-notices.md's, the link run again with the linker's trace. From
-build-wasm, the link command in build.ninja for touchstone.mjs, with its LINK_FLAGS
-(-fwasm-exceptions -lembind -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createTouchstone
+  touchstone-wasm, SHA256SUMS (both lines check against the downloaded files):
+    0ca557874536783e2c987f548c39f163cdb9fb66316770107813d142eae204e2  touchstone.mjs
+    1e68d8891e925c3317ff23dd6c77374a00e1951b2f31c0037929b44ffba9344b  touchstone.wasm
+  size.txt: catching on 275,050 + 29,189 = 304,239; catching off 241,869
+
+The .wasm is the same bytes here and in CI. The .mjs is this build's less the two carriage
+returns of wasm/errors.post.js's checkout (§4). The smoke test, run on this machine against
+that artifact (TOUCHSTONE_WASM pointing at it): 35 of 35, every "#" line the same as the local
+build's. CI's wasm job ran it on that build: tests 35, pass 35, fail 0.
+
+  svi-fit-touchstone, the record CI's gcc job writes with --write-fit-record on Linux:
+    sha256 bdb656dbf4113656f6c4a39e3541f75d8096afd9f62160dcf365236cafe7048f, the committed
+    golden/svi_fit_touchstone.json's; cmp finds the two files identical. CI's gcc job still
+    writes the record byte for byte. The library's fit is not touched.
+
+## 6. What the shipped module links
+
+Method: docs/briefs/third-party-notices.md's, as the first session ran it: from build-wasm,
+the link command in build.ninja for touchstone.mjs, with its LINK_FLAGS (-fwasm-exceptions
+-lembind -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createTouchstone
 -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0
---post-js=wasm/errors.post.js), and -v -Wl,--trace added, written to a separate output. The
-relinked .wasm and .mjs are byte-identical to the shipped ones, so the trace is of the build
-that ships.
+--post-js=wasm/errors.post.js), run again with -v -Wl,--trace added, writing to a separate
+output. The relinked .wasm and .mjs are byte-identical to the shipped ones, at each commit
+traced, so each trace is of the build that ships. "This head" below is 1803ba7; da151f3's
+trace took the same 136 members, every one.
 
-Libraries given to wasm-ld (-v): embind-rtti, GL-getprocaddr, al, html5, stubs, noexit, c,
-dlmalloc, clang_rt.builtins-legacysjlj, c++-legacyexcept, c++abi-legacyexcept,
-unwind-legacyexcept, sockets.
+Libraries given to wasm-ld (-v), the same at every commit traced: embind-rtti, GL-getprocaddr, al,
+html5, stubs, noexit, c, dlmalloc, clang_rt.builtins-legacysjlj, c++-legacyexcept,
+c++abi-legacyexcept, unwind-legacyexcept, sockets.
 
-Archive members the link took (--trace), this branch and main (11ae702, relinked the same way,
-its .wasm reproduced byte for byte, sha256 69a33646...):
+Archive members the link took (--trace):
 
-  archive                              this branch   main
-  libc.a (musl, Emscripten's libc)             156     85
-  libclang_rt.builtins-legacysjlj.a             18     18
-  libc++-legacyexcept.a                         13      4
-  libc++abi-legacyexcept.a                      12     12
-  libtouchstone.a                               10      7
-  libdlmalloc.a                                  2      2
-  libunwind-legacyexcept.a                       1      1
-  libstubs.a                                     1      1
-  libembind-rtti.a                               1      1
-  libnoexit.a                                    1      -
+  archive                              main 11ae702   5177c3b   this head
+  libc.a (musl, Emscripten's libc)               85       156          87
+  libclang_rt.builtins-legacysjlj.a              18        18          18
+  libc++-legacyexcept.a                           4        13           4
+  libc++abi-legacyexcept.a                       12        12          12
+  libtouchstone.a                                 7        10          10
+  libdlmalloc.a                                   2         2           2
+  libunwind-legacyexcept.a                        1         1           1
+  libstubs.a                                      1         1           1
+  libembind-rtti.a                                1         1           1
+  libnoexit.a                                     -         1           -
+  total                                         131       215         136
 
-GL-getprocaddr, al, html5 and sockets are given and contribute nothing, here and at main.
+libc++'s members, before and after:
+
+  5177c3b     call_once, error_category, exception, functional, ios, ios.instantiations,
+              locale, memory, new, new_helpers, stdexcept, string, system_error
+  this head   new, new_helpers, stdexcept, string
+
+libc++ contributes no ios, ios.instantiations or locale member. The 79 members this head no
+longer takes are those nine of libc++, libnoexit's atexit_dummy, and 69 of libc's: the
+locale (setlocale, newlocale, freelocale, localeconv, langinfo, locale_map, strcoll,
+strxfrm, strftime and the time conversions it uses), wide-character (the isw* family,
+mbrtowc, mbsrtowcs, wcsnrtombs, wcscoll, wcsxfrm, towctrans and their kin) and stdio
+(fopen, fclose, fread, fseek, ftell, fflush, setvbuf, sscanf, vfscanf, vasprintf and the
+__stdio_* back ends) members. It takes nothing 5177c3b did not.
+
+Against main, this head takes every member main does, and five more: the library's
+svi.cpp.o, svi_fit.cpp.o and svi_surface.cpp.o, which the surface's exports need, and libc's
+hypot.o and sqrt.o. std::snprintf adds no member: main already links the printf machinery,
+for std::to_string.
 
 What THIRD-PARTY-NOTICES.md names: Emscripten's runtime and embind, musl, libc++, libc++abi,
 libunwind, compiler-rt and dlmalloc. Every archive above that contributes is one of those:
-libc is musl and Emscripten's; libnoexit and libstubs are Emscripten's system library;
-clang_rt.builtins is compiler-rt. libnoexit is the one archive main did not take, and it is
-Emscripten's own, under the file's first entry. The build links nothing the file does not name,
-so the file does not change.
+libc is musl and Emscripten's; libstubs is Emscripten's system library; clang_rt.builtins is
+compiler-rt. GL-getprocaddr, al, html5, sockets and now noexit are given and contribute
+nothing, as at main. The build links nothing the file does not name, so the file does not
+change.
 
-The growth, by the members' names: libc++ gains ios, ios.instantiations, locale and six members
-they use (call_once, error_category, exception, functional, memory, system_error),
-and libc's 71 more are mostly locale, wide-character and stdio members (setlocale, newlocale,
-strftime, the isw* family, fopen and its kin). Those are what a std::ostringstream brings in,
-and src/svi_surface.cpp has the library's only one, in number(), which writes a double into a
-refusal's message. libtouchstone's three more members are svi.cpp.o, svi_fit.cpp.o and
-svi_surface.cpp.o; minimise.hpp is header-only. The size is within the budget; nothing was
-done to reduce it.
-
-Logs (this session's scratch, not committed): the relink's -v and --trace output, and main's.
+Logs (this session's scratch, not committed): the three relinks' -v and --trace output and
+their member lists.

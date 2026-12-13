@@ -1,29 +1,43 @@
-# T9 · tests
+# T9 · tests — brought to the close
 
 All runs on this machine (Windows 11 Pro 10.0.26300, RelWithDebInfo, generator Ninja):
   g++ 15.2.0 (MinGW-Builds)
   clang++ 22.1.7, --target=x86_64-w64-mingw32 (flags in build.txt)
   emcc 6.0.13 and Node v24.13.1 for the module
 
-The runs, and where each was built:
+The first session's runs, sections 1 to 7, and where each was built:
   before   main at 11ae702, the commit m/T9 branched from: build-t9-base-gcc and -clang
   F        c735035, section F's commit alone: build-t9f-gcc and -clang
-  after    50ba9cb, the review's closure and the last commit with code in it, each built fresh:
-           build-t9-final-gcc and -clang (build.txt §1, §2). The evidence pack's own commit
-           changes no code.
+  after    50ba9cb, the review's closure: build-t9-final-gcc and -clang
 
-Each run is the whole binary, and then each of the 25 suites by itself
+This session's runs, section 8, each built fresh:
+  5177c3b  the first session's close, the library with its stream: build-t9m-base-gcc, -clang
+  A        8a7e67a, section A's checks alone, on that same library: build-t9m-a-gcc, -clang
+  B        da151f3, number() without a stream: build-t9m-b-gcc, -clang
+  closure  1803ba7, number() measuring its text before writing it, after the review; the last
+           commit with code in it, with 04a50de's smoke-test helper before it:
+           build-t9m-c-gcc, -clang (build.txt §1, §2)
+  and the module built by wasm/build.sh at each (build.txt §4).
+
+Sections 2 to 7 are the first session's, kept as written: at this head the native suites
+print every line 50ba9cb printed, with section A's case added, and the smoke test every
+line, with section A's test added (§8). So every figure they quote is this head's too.
+
+The first session's runs are of the whole binary, and then each of the 25 suites by itself
 (touchstone_tests.exe --test-suite=<name>). Outputs are compared with doctest's file:line
 prefixes reduced to the file's name, since added code moves line numbers.
 
 ## 1. The whole native suite, before and after
 
-| | before (11ae702) | F (c735035) | after (50ba9cb) |
-|---|---|---|---|
-| doctest, g++ | 206 cases, 4,209,931 assertions, 0 failed | 206 cases, 4,209,931, 0 failed | 207 cases, 4,210,310, 0 failed |
-| doctest, clang | 206 cases, 4,209,931 assertions, 0 failed | 206 cases, 4,209,931, 0 failed | 207 cases, 4,210,310, 0 failed |
-| ctest, g++ | | | 26/26 passed |
-| ctest, clang | | | 26/26 passed |
+| | before (11ae702) | F (c735035) | after (50ba9cb) | 5177c3b | A (8a7e67a) | B (da151f3) | closure (1803ba7) |
+|---|---|---|---|---|---|---|---|
+| doctest, g++ | 206 cases, 4,209,931 assertions, 0 failed | 206 cases, 4,209,931, 0 failed | 207 cases, 4,210,310, 0 failed | 207, 4,210,310, 0 failed | 208, 4,210,323, 0 failed | 208, 4,210,323, 0 failed | 208, 4,210,323, 0 failed |
+| doctest, clang | 206 cases, 4,209,931 assertions, 0 failed | 206 cases, 4,209,931, 0 failed | 207 cases, 4,210,310, 0 failed | 207, 4,210,310, 0 failed | 208, 4,210,323, 0 failed | 208, 4,210,323, 0 failed | 208, 4,210,323, 0 failed |
+| ctest, g++ | | | 26/26 passed | | | 26/26 passed | 26/26 passed |
+| ctest, clang | | | 26/26 passed | | | 26/26 passed | 26/26 passed |
+
+5177c3b's code is 50ba9cb's, and its counts are. Section A's case is the one more case and
+its 13 assertions the 13 more (§8).
 
 The one new case is "this build's fit of the market against the record of the library's own"
 (suite svi-fit), from 5ba81a7. Its 207 cases are main's 206 and that one. 4,210,310 =
@@ -351,3 +365,110 @@ closure:
       values: CHECK( 1.00007e-07 <= 1e-08 )
 
 The record restored after each (git status clean of it).
+
+## 8. Section A's checks, before and after number() changed
+
+The cases, in golden/svi-known-answers.json under refusal_numbers, every slice the slice
+file's skew-365d at the expiry given; each expected text written by Python's "%.17g" % x,
+which follows C's definition of %g and does not use the library:
+
+  outside:
+    [0.3, 0.3333333333333333]  at 0.1
+      svi surface: expiry_years 0.10000000000000001 is outside the surface, whose expiries run from 0.29999999999999999 to 0.33333333333333331
+    [1e-05, 1e+20]  at 1e+21
+      svi surface: expiry_years 1e+21 is outside the surface, whose expiries run from 1.0000000000000001e-05 to 1e+20
+    [0.5, 1e+16]  at 1e+17
+      svi surface: expiry_years 1e+17 is outside the surface, whose expiries run from 0.5 to 10000000000000000
+    [0.0001, 0.75]  at 9e-05
+      svi surface: expiry_years 9.0000000000000006e-05 is outside the surface, whose expiries run from 0.0001 to 0.75
+    [0.5, 1.0]  at -0.1
+      svi surface: expiry_years -0.10000000000000001 is outside the surface, whose expiries run from 0.5 to 1
+    [2.2250738585072014e-308, 1.7976931348623157e+308]  at -5e-324
+      svi surface: expiry_years -4.9406564584124654e-324 is outside the surface, whose expiries run from 2.2250738585072014e-308 to 1.7976931348623157e+308
+    [5e-324, 0.75]  at -1.7976931348623157e+308
+      svi surface: expiry_years -1.7976931348623157e+308 is outside the surface, whose expiries run from 4.9406564584124654e-324 to 0.75
+    [0.5, 1.0]  at -0.0
+      svi surface: expiry_years -0 is outside the surface, whose expiries run from 0.5 to 1
+  not_ascending:
+    [0.30000000000000004, 0.1]
+      svi surface: the expiries must be strictly ascending, and slice 1's, 0.10000000000000001, is not above slice 0's, 0.30000000000000004
+    [1e-05, 2.5e-07]
+      svi surface: the expiries must be strictly ascending, and slice 1's, 2.4999999999999999e-07, is not above slice 0's, 1.0000000000000001e-05
+    [1.7976931348623157e+308, 5e-324]
+      svi surface: the expiries must be strictly ascending, and slice 1's, 4.9406564584124654e-324, is not above slice 0's, 1.7976931348623157e+308
+    [5e-324, 5e-324]
+      svi surface: the expiries must be strictly ascending, and slice 1's, 4.9406564584124654e-324, is not above slice 0's, 4.9406564584124654e-324
+    [0.5, 1.0, 0.6666666666666666]
+      svi surface: the expiries must be strictly ascending, and slice 2's, 0.66666666666666663, is not above slice 1's, 1
+
+Native: tests/test_svi.cpp, "the numbers in the surface's refusals, to their whole text"
+(suite svi-surface-limits), each case's surface through touchstone::total_variance (outside)
+or touchstone::require_valid (not ascending), what() compared with the file's text whole
+(CHECK_THROWS_WITH_AS with the string, not doctest::Contains). Through the module:
+wasm/smoke.test.mjs, the test of the same name, through sviSurface and sviCalendarTest, a
+RangeError whose message === the file's text.
+
+The case alone, touchstone_tests.exe "--test-case=the numbers in the surface*":
+
+                  A (8a7e67a, the stream)     B (da151f3, a buffer)       closure (1803ba7)
+  g++ 15.2        1 case, 13 of 13 passed     1 case, 13 of 13 passed     1 case, 13 of 13 passed
+  clang 22.1      1 case, 13 of 13 passed     1 case, 13 of 13 passed     1 case, 13 of 13 passed
+
+  MESSAGE: the surface's refusals: 13 texts held whole       (all six runs)
+
+The smoke test, node --test wasm/smoke.test.mjs, the module built at each commit:
+
+  5177c3b   34 tests, 34 passed
+  A         35 tests, 35 passed
+              ✔ the numbers in the surface's refusals, to their whole text
+              # the surface's refusals: 13 texts, each whole
+  B         35 tests, 35 passed
+              ✔ the numbers in the surface's refusals, to their whole text
+              # the surface's refusals: 13 texts, each whole
+  04a50de   35 tests, 35 passed, on B's module: the check through refuses({ whole: true })
+  closure   35 tests, 35 passed
+              ✔ the numbers in the surface's refusals, to their whole text
+              # the surface's refusals: 13 texts, each whole
+
+The module at A is 5177c3b's, byte for byte (the same sums: build.txt §4); A changed only
+tests and the known-answers file. So at A the checks passed on the library and the module as
+they stood, and at B and at the closure the same native check, unedited, passes on each new
+number(). The smoke test's check was rewritten at 04a50de to call the existing refuses()
+helper (the review's finding 4): the same cases, the same whole comparison; it passed on B's
+module, and fails with a diff when one expected text is changed by one character (tried on
+"-0", restored).
+
+Every line, before and after:
+
+  - 5177c3b to A, whole binary, file:line reduced to the file's name: the only lines A adds are
+    the new case's 7 (its separator, file, suite, case and MESSAGE lines); no line changes or
+    goes. The same on g++ and on clang.
+  - A to B, and B to the closure, whole binary: the raw output is byte for byte the same, on
+    g++ and on clang, line numbers included (only src/ changed). The counts are A's: 208
+    cases, 4,210,323 assertions.
+  - g++ and clang at B and at the closure print the same lines, every one, after the
+    file:line reduction.
+  - The smoke test, A to B to 04a50de to the closure: every line the same but the durations.
+    5177c3b to A: the one test and its one "#" line added. Every "#" line of 5177c3b's run is
+    §5's "after" line for line, so §5 and §6's figures are this head's.
+  - ctest at B and at the closure: 26/26 passed on both compilers.
+
+The checks fail when the text does. The review's three mutations of number(), run again on
+the closure's code (each alone in "%.17g"'s place, rebuilt, run, the file restored and found
+identical to 1803ba7's):
+
+  #    edit       g++                clang              module
+  m1   "%.16g"    12 of 13 fail      12 of 13 fail      fails
+  m2   "%.17f"    11 of 13 fail      11 of 13 fail      fails
+  m3   "%.17e"    13 of 13 fail      13 of 13 fail      fails
+
+  m1, module:  + 'svi surface: expiry_years 0.1 is outside the surface, whose expiries run
+                  from 0.3 to 0.3333333333333333'
+  m2, g++:     contents: "svi surface: expiry_years 1000000000000000000000.00000000000000000
+                  is outside the surface, whose expir..." (the whole 39-character number:
+                  at da151f3 the buffer cut it short, the review's finding 2)
+  m3, module:  + 'svi surface: expiry_years 1.00000000000000006e-01 is outside the surface,
+                  whose expiries run from 2.99999999999999989e-01 to 3.33333333333333315e-01'
+
+m1 passes only the "-0" case, and m2 only the two whose numbers all lie in [0.1, 1), where
+%.17f and %.17g write alike. The review's own runs, on da151f3's code, are in review.md.
