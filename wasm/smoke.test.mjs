@@ -374,9 +374,14 @@ test('Newton then Brent: the price round trip over the golden file, and Brent al
     ` with one Newton step ${fellBack} of ${rows} in Brent, worst ${worstBrent}`)
 })
 
-/** `call()` must throw an instance of `Kind` whose message contains `words`. */
-const refuses = (call, Kind, words) =>
-  assert.throws(call, (error) => error instanceof Kind && error.message.includes(words))
+/** `call()` must throw an instance of `Kind` whose message contains `words`, or is `words` if `whole`. */
+const refuses = (call, Kind, words, { whole = false } = {}) =>
+  assert.throws(call, (error) => {
+    assert.ok(error instanceof Kind, `expected a ${Kind.name}: ${error}`)
+    if (whole) assert.equal(error.message, words)
+    else assert.ok(error.message.includes(words), `'${error.message}' does not contain '${words}'`)
+    return true
+  })
 
 // --- The volatility surface: held to the slice file, the record of the native
 // library's fit, the market's quotes and prices, and the known answers ---------
@@ -697,14 +702,9 @@ test('the numbers in the surface\'s refusals, to their whole text', () => {
   // The module formats a number with another C library than a native build;
   // the text expected is the file's, which the native suite holds too.
   const { outside, not_ascending: notAscending } = sviKnown.refusal_numbers
-  const refusedWith = (call, message) => {
-    let thrown
-    try { call() } catch (error) { thrown = error }
-    assert.ok(thrown instanceof RangeError, `${message}: ${thrown}`)
-    assert.equal(thrown.message, message)
-  }
-  for (const j of outside) refusedWith(() => touchstone.sviSurface(surfaceOf(j), [0], j.expiry_years), j.message)
-  for (const j of notAscending) refusedWith(() => touchstone.sviCalendarTest(surfaceOf(j)), j.message)
+  const whole = { whole: true }
+  for (const j of outside) refuses(() => touchstone.sviSurface(surfaceOf(j), [0], j.expiry_years), RangeError, j.message, whole)
+  for (const j of notAscending) refuses(() => touchstone.sviCalendarTest(surfaceOf(j)), RangeError, j.message, whole)
   console.log(`# the surface's refusals: ${outside.length + notAscending.length} texts, each whole`)
 })
 
