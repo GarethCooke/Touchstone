@@ -436,7 +436,7 @@ to 160 at that market's forward; `butterfly_test` scans the one-year slice; `cal
 scans the four; and `price` prices the option from the four, at the one-year slice's expiry.
 The harness reads no file and forms these itself.
 
-Taken on 2026-12-12 on an AMD Ryzen 7 3800X under Windows 11 Pro 10.0.26300, with g++ 15.2.0
+Taken on 2026-12-13 on an AMD Ryzen 7 3800X under Windows 11 Pro 10.0.26300, with g++ 15.2.0
 (MinGW-Builds), `-O3 -DNDEBUG -std=c++20`, the library as a static library. Each process was
 pinned to one logical core at high priority as it started and ran 25 rounds; each round took
 the median of five batches of each entry point, a batch being as many calls in a row as take
@@ -444,23 +444,26 @@ at least 20 ms. The table gives each of three processes' median round, lowest to
 
 | Entry point | Median of one call, three runs |
 | --- | --- |
-| `price_and_greeks` | 68.6 – 68.8 ns |
-| `implied_vol` | 304 ns |
-| `bump_greeks` | 1.29 – 1.30 µs |
-| `monte_carlo` | 1.69 – 1.71 ms |
-| `crank_nicolson` | 4.52 – 4.55 ms |
-| `fit_svi_slice` | 1.97 – 1.98 ms |
-| `butterfly_test` of a slice | 49.8 – 50.0 µs |
-| `calendar_test` of four slices | 243 – 245 µs |
-| `price` from a surface | 182 ns |
+| `price_and_greeks` | 69.4 – 69.7 ns |
+| `implied_vol` | 307 – 312 ns |
+| `bump_greeks` | 1.30 – 1.32 µs |
+| `monte_carlo` | 1.69 – 1.72 ms |
+| `crank_nicolson` | 4.53 – 4.58 ms |
+| `fit_svi_slice` | 1.99 – 2.01 ms |
+| `butterfly_test` of a slice | 49.8 – 50.4 µs |
+| `calendar_test` of four slices | 245 – 251 µs |
+| `price` from a surface | 182 – 184 ns |
 
 These are one machine's numbers on one date, with one compiler at one setting of its flags.
 They say nothing about another machine, compiler or flag, about the WebAssembly build, which
 this section does not time (§9), or about inputs other than the one above. Nothing was tuned for this
-measurement: the library timed is main's, object file for object file, and there is no fast
-path. The raw output, the
-machine and the method are in `docs/evidence/T9/timing.txt`; the first measurement, of the
-first five, is in `docs/evidence/T5/timing.txt`.
+measurement, and there is no fast path: the library timed is the library released. Nine of
+its ten object files are byte for byte those built at the same flags from `main` at
+`11ae702`, where 1.2.0's work began; the tenth, `svi_surface.cpp`'s, differs where a
+refusal's message is written, which no timed call reaches, and in where the compiler placed
+the code and the stack slots around it. The raw output, the machine and the method
+are in `docs/evidence/T9/timing.txt`; the first measurement, of the first five, is in
+`docs/evidence/T5/timing.txt`.
 
 ## 8. Decisions already made (with rationale)
 
@@ -499,6 +502,14 @@ first five, is in `docs/evidence/T5/timing.txt`.
   refuses with a `TypeError`.
 - **WebAssembly's own exception handling, not Emscripten's JavaScript-based kind:** at T4 it
   cost 31,650 bytes against 79,115.
+- **A number goes into a message without a stream.** The surface's refusals write their
+  expiries as C's `%.17g`. A `std::ostringstream` did it, and brought iostreams and locales
+  into everything that links the library: with it the shipped module was 420,974 bytes, and
+  it is 304,215 without, against 214,865 before the module carried the surface.
+  `std::snprintf`, which `std::to_string` already links, writes the same text, and the
+  known-answers file's thirteen refusals hold it natively and through the module;
+  `std::to_chars` would have left the module at 410,923. The decimal point is now the C
+  locale's, as it is in `std::to_string`'s text, rather than the C++ global locale's.
 - **The grid's half-width defaults to 6 total volatilities.** `pde.hpp` estimates the
   boundary's contribution there as `exp(−α²/2)`, about 1.5e-8; `tests/test_pde.cpp` widens
   the domain at a fixed step on one row and finds the price moves by at most 1.3e-8 for any
@@ -701,3 +712,4 @@ Removed at T5:
 | 2026-12-11 | The volatility surface: the status; §1 to §6 and §8 to §10.1 for the slice, its fit, the surface, its two tests and its price, and the sentences they made untrue. §7 unchanged. |
 | 2026-12-12 | The T8 tollgate's defects: §1, §4 and §5 for what the fit recovers, the limits it holds, its refusal below a floor of zero on `a`, the `std::runtime_error`s and the units of the tolerances; §10.1: T8's row completed with its date and its tollgate, once T8 had passed. |
 | 2026-12-12 | Touchstone 1.2.0: the status; §1, §2, §3, §5, §6 rule 7, §8 and §9 for the surface in the WebAssembly module and the record of the native fit it is held to; §7 taken again with the surface's four entry points; §10.1's T9 row. |
+| 2026-12-13 | §7 taken again on the library as released, with what its object files share with `main`'s; §8: a number goes into a message without a stream, and what the stream cost the module. |
