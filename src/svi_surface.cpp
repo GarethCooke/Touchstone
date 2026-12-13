@@ -4,10 +4,10 @@
 #include <touchstone/detail/svi_scan.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
-#include <iomanip>
-#include <sstream>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -17,12 +17,27 @@ namespace touchstone {
 namespace {
 
 /// A double in a refusal's message, to as many digits as it takes to tell it from
-/// its neighbours.
+/// its neighbours: C's `%.17g`, which is also what a stream at a precision of 17
+/// writes.
+///
+/// Not a stream: a `std::ostringstream` brings iostreams and locales into every
+/// program that links the library, the WebAssembly module among them, for one
+/// number in a message. `std::to_chars` would bring large tables of its own.
+/// `snprintf` is already linked for `std::to_string`.
+///
+/// The text depends on the C locale, as `std::to_string`'s does: a program that
+/// sets `LC_NUMERIC` to a locale whose decimal point is not '.' gets its point
+/// here.
 [[nodiscard]] std::string number(double value)
 {
-    std::ostringstream out;
-    out << std::setprecision(17) << value;
-    return out.str();
+    // The longest text `%.17g` writes is 24 characters: a sign, a digit, the
+    // point, sixteen digits, 'e', the exponent's sign and three digits, since a
+    // double's decimal exponent runs from -324 to 308. Without an exponent it is
+    // at most 23: a sign, "0.000" and seventeen digits, at an exponent of -4. One
+    // more for the null.
+    std::array<char, 25> text{};
+    const int length = std::snprintf(text.data(), text.size(), "%.17g", value);
+    return std::string(text.data(), static_cast<std::size_t>(length));
 }
 
 /// Where an expiry sits on a surface `require_valid` has accepted: at a slice's
