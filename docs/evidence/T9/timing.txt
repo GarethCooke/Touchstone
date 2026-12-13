@@ -1,22 +1,26 @@
 T9 · timing evidence — nine entry points natively, and the surface's two redraws through the module
 ==========================================================================================================
 
-The native table was taken 2026-12-12, between 21:29:31 and 21:31:17 UTC; the module's figures
-the same evening, on the same machine, after the version became 1.2.0. One machine, one
-compiler at one setting of its flags. Nothing here claims a time on any other machine,
-compiler, flag or input. ARCHITECTURE.md section 7 quotes the native table; it claims none of
-the module's figures (section 9).
+Taken again on 2026-12-13, on the library as it is to be released: m/T9 at da151f3, after
+number() in src/svi_surface.cpp stopped using a stream. The native table was taken between
+14:34:01 and 14:35:43 UTC; the module's figures straight after, between 14:36:05 and
+14:36:34 UTC, on the same machine. This replaces the record of the first taking, of
+2026-12-12, on the library at 5177c3b, which was main's; that record is in git at 5177c3b.
+One machine, one compiler at one setting of its flags. Nothing here claims a time on any
+other machine, compiler, flag or input. ARCHITECTURE.md section 7 quotes the native table; it
+claims none of the module's figures (section 9).
 
 1. What was timed
 -----------------
 
-  The harness is bench/timing.cpp, built by bench/CMakeLists.txt wherever the tests are
-  built; it links the library and nothing else, and reads no file.
+  The harness is bench/timing.cpp, unchanged since the first taking, built by
+  bench/CMakeLists.txt wherever the tests are built; it links the library and nothing else,
+  and reads no file.
 
   The first five entry points are T5's, on T5's option and market (docs/evidence/T5/timing.txt
   section 1): call, K = 100, T = 1; S = 100, sigma = 0.2, r = 0.05, q = 0.02.
 
-  The four added, each at its defaults, on inputs the harness forms itself:
+  The four added at T9, each at its defaults, on inputs the harness forms itself:
 
     surface      four slices, (a, b, rho, m, sigma) at 91, 182, 365 and 730 days over 365:
                    (0.0046, 0.0144, -0.999, 0.11,  0.047)
@@ -33,8 +37,9 @@ the module's figures (section 9).
     calendar_test(surface)      ScanSettings{}, three neighbouring pairs
     price(option, quoted, surface)   the option above, at the one-year slice's expiry
 
-  What each returned is printed at the top of each run (section 6): the fit's largest error
-  against its quotes, 4.94e-15, shows it recovered the slice it was given.
+  What each returned is printed at the top of each run (section 6), the same seventeen digits
+  in all three runs and as at the first taking: the fit's largest error against its quotes,
+  4.94e-15, shows it recovered the slice it was given.
 
 2. How
 ------
@@ -46,7 +51,7 @@ the module's figures (section 9).
   Three processes one after another, each pinned to logical processor 3 at high priority,
   from PowerShell 7:
 
-    $exe = "<repo>\build-t9-timing\bench\touchstone_timing.exe"
+    $exe = "<repo>\build-t9m-timing\bench\touchstone_timing.exe"
     foreach ($run in 1..3) {
         $p = Start-Process -FilePath $exe -ArgumentList 25 -NoNewWindow -PassThru `
                            -RedirectStandardOutput "timing-run$run.txt"
@@ -55,9 +60,12 @@ the module's figures (section 9).
         $p.WaitForExit()
     }
 
-  No build or test was running on the machine at the time; the desktop session, with this
-  session's editor, was otherwise in ordinary use (CPU load 16% by WMI just before). No
-  other session was working on the machine, as far as this one could see.
+  No build or test was running on the machine at the time: this session's builds and test
+  runs had all finished, and the process list just before showed no compiler, linker, ninja,
+  cmake or test executable. The desktop session, with this session's editor, was otherwise
+  in ordinary use: CPU load 45% by WMI just before (16% before the first taking), with twelve
+  node and two python processes that are not this session's. No other session was working on
+  this repository, as far as this one could see.
 
 3. The machine and the build
 ----------------------------
@@ -66,12 +74,9 @@ the module's figures (section 9).
               Windows 11 Pro 10.0.26300
   Compiler    g++ 15.2.0 (x86_64-posix-seh-rev0, Built by MinGW-Builds project)
   Generator   CMake 3.31.6 (Visual Studio 2022's), Ninja 1.12.1
-  Configure   cmake -S . -B build-t9-timing -G Ninja -DCMAKE_BUILD_TYPE=Release
+  Configure   cmake -S . -B build-t9m-timing -G Ninja -DCMAKE_BUILD_TYPE=Release
                     -DCMAKE_CXX_COMPILER=g++
-  Library     the sources of m/T9 at 14696dc, whose src/ and include/ are 11ae702's
-              (git diff 11ae702 -- src include is empty). The ten library objects at -O3
-              were built from a checkout of 11ae702 the same way and compared: 10 of 10
-              byte-identical, so the times are main's library's.
+  Library     the sources of m/T9 at da151f3, the library as it is to be released.
 
   The compile and link lines, as Ninja ran them; the ten library sources alike, one shown:
 
@@ -83,46 +88,331 @@ the module's figures (section 9).
     ar qc libtouchstone.a <the ten library objects>
     g++ -O3 -DNDEBUG timing.cpp.obj -o touchstone_timing.exe libtouchstone.a
 
+  The library's object files against main's. The ten objects at -O3 were built the same way
+  from main's sources at 11ae702 (git archive 11ae702, configured as above) and compared
+  byte for byte:
+
+    black_scholes  bump_greeks  implied_vol  monte_carlo  paths  pde  svi  svi_fit
+    tridiagonal                                                     byte-identical, 9 of 10
+    svi_surface                                                     differs
+
+  git diff 11ae702 da151f3 -- src include touches src/svi_surface.cpp alone, and only number()
+  and its #include lines. Disassembled function by function (objdump -d, addresses and
+  offsets inside a function's own name stripped), svi_surface.cpp.obj has the same 19
+  functions as main's and one more, a clone of std::string's range construction, which
+  number() now uses. Of the 19:
+
+    number(double)                     29 instructions against 32: the change itself. It is
+                                       reached only on the way to a refusal, which nothing
+                                       timed here makes.
+    calendar_test(surface, settings)   the same 1,011 instructions; 12 differ, the same
+                                       arithmetic with three doubles in each other's stack
+                                       slots.
+    five string and scan helpers       the same instruction count; one or two instructions
+                                       differ, each in an address relative to itself, moved
+                                       because code around it moved.
+    std::string from a C string        a clone: 30 instructions against 45.
+    the other eleven                   identical.
+
+  So nothing was tuned, and the library timed is not main's object file for object file:
+  nine of its ten objects are main's, and the tenth differs in number(), which no timed call
+  reaches, in which stack slots calendar_test gives three doubles, and in the layout of six
+  helpers. What that costs or saves in time was not measured apart from the table below.
+
 4. The result
 -------------
 
   Per call: each run's median round, and its lowest and highest round.
 
                    run 1                                 run 2                                 run 3
-  price_and_greeks 68.7 ns [68.1 ns, 75.5 ns]            68.6 ns [68.0 ns, 79.1 ns]            68.8 ns [68.1 ns, 75.6 ns]
-  implied_vol      304.2 ns [300.9 ns, 364.3 ns]         304.1 ns [301.2 ns, 419.3 ns]         304.3 ns [300.9 ns, 329.8 ns]
-  bump_greeks      1.298 us [1.290 us, 1.514 us]         1.298 us [1.287 us, 1.417 us]         1.294 us [1.286 us, 1.577 us]
-  monte_carlo      1.705 ms [1.689 ms, 1.822 ms]         1.691 ms [1.678 ms, 1.855 ms]         1.688 ms [1.680 ms, 1.707 ms]
-  crank_nicolson   4.548 ms [4.502 ms, 4.800 ms]         4.534 ms [4.502 ms, 4.794 ms]         4.521 ms [4.476 ms, 4.619 ms]
-  fit_svi_slice    1.982 ms [1.968 ms, 2.307 ms]         1.975 ms [1.950 ms, 2.093 ms]         1.969 ms [1.948 ms, 2.053 ms]
-  butterfly_test   49.982 us [49.735 us, 51.771 us]      49.786 us [49.494 us, 50.800 us]      49.785 us [49.501 us, 50.802 us]
-  calendar_test    245.202 us [243.273 us, 299.991 us]   243.956 us [240.767 us, 294.009 us]   242.543 us [239.672 us, 267.777 us]
-  surface_price    182.3 ns [181.5 ns, 226.1 ns]         182.1 ns [180.6 ns, 204.2 ns]         181.6 ns [180.3 ns, 223.7 ns]
+  price_and_greeks 69.7 ns [68.6 ns, 74.6 ns]            69.7 ns [68.6 ns, 72.8 ns]            69.4 ns [68.1 ns, 75.0 ns]
+  implied_vol      311.8 ns [303.4 ns, 331.6 ns]         308.6 ns [302.4 ns, 363.9 ns]         307.3 ns [303.1 ns, 340.5 ns]
+  bump_greeks      1.309 us [1.298 us, 1.354 us]         1.320 us [1.298 us, 1.432 us]         1.304 us [1.290 us, 1.445 us]
+  monte_carlo      1.723 ms [1.709 ms, 1.768 ms]         1.696 ms [1.686 ms, 1.770 ms]         1.694 ms [1.682 ms, 1.792 ms]
+  crank_nicolson   4.576 ms [4.530 ms, 4.923 ms]         4.556 ms [4.509 ms, 4.672 ms]         4.526 ms [4.493 ms, 4.940 ms]
+  fit_svi_slice    2.011 ms [1.977 ms, 2.091 ms]         1.993 ms [1.966 ms, 2.118 ms]         1.987 ms [1.948 ms, 2.383 ms]
+  butterfly_test   50.415 us [49.879 us, 51.485 us]      50.092 us [49.723 us, 51.510 us]      49.816 us [49.628 us, 51.416 us]
+  calendar_test    248.684 us [244.927 us, 260.517 us]   251.434 us [243.995 us, 273.229 us]   245.426 us [240.533 us, 259.608 us]
+  surface_price    183.9 ns [182.2 ns, 193.1 ns]         182.9 ns [181.4 ns, 211.1 ns]         182.4 ns [181.2 ns, 204.6 ns]
 
   ARCHITECTURE.md section 7 gives the three medians as a range, rounded: price_and_greeks
-  68.6 - 68.8 ns, implied_vol 304 ns, bump_greeks 1.29 - 1.30 us, monte_carlo
-  1.69 - 1.71 ms, crank_nicolson 4.52 - 4.55 ms, fit_svi_slice 1.97 - 1.98 ms,
-  butterfly_test 49.8 - 50.0 us, calendar_test 243 - 245 us, price from a surface 182 ns.
+  69.4 - 69.7 ns, implied_vol 307 - 312 ns, bump_greeks 1.30 - 1.32 us, monte_carlo
+  1.69 - 1.72 ms, crank_nicolson 4.53 - 4.58 ms, fit_svi_slice 1.99 - 2.01 ms,
+  butterfly_test 49.8 - 50.4 us, calendar_test 245 - 251 us, price from a surface
+  182 - 184 ns.
 
 5. What it says, on this machine
 --------------------------------
 
-  - The three runs' medians agree: for every entry point the largest is within 1.1% of the
+  - The three runs' medians agree: for every entry point the largest is within 2.5% of the
     smallest (calendar_test, the widest).
-  - The slowest round of any entry point in any run is 1.38 times its run's median
-    (implied_vol, run 2: 419.3 ns against 304.1 ns). What made it slow was not measured.
-  - The first five are 3% to 13% below T5's figures of 2026-11-14 (crank_nicolson the
-    least, implied_vol the most). The library has had code added since, and the Windows build
-    changed (10.0.26200 to 10.0.26300); what made the difference was not measured, and
-    nothing here compares the two.
-  - The brief's figures for scale, on another machine at -O3 (the fit 1.3 to 2.9 ms an
-    expiry; butterfly_test 0.05 ms; calendar_test of four slices 0.20 ms), are of the same
-    order as these; nothing here compares with them.
+  - The slowest round of any entry point in any run is 1.20 times its run's median
+    (fit_svi_slice, run 3: 2.383 ms against 1.987 ms). What made it slow was not measured.
+  - Against the first taking, of 2026-12-12 on the library at 5177c3b: for every entry point
+    the lowest of the three medians is 0.1% to 1.2% above the first taking's lowest, and the
+    highest 0.6% to 2.5% above its highest. The machine was busier this time (section 2), and
+    the library's svi_surface.cpp.obj differs (section 3); what made the difference was not
+    measured, and nothing here attributes it to either.
+  - Every entry point returned the same value, to seventeen digits, as at the first taking.
 
 6. The raw output of the three runs
 -----------------------------------
 
   run 1
+
+    touchstone_timing: 25 rounds of 5 batches, each batch at least 20 ms
+    call K=100 T=1; S=100 sigma=0.2 r=0.05 q=0.02; implied_vol target 9.2270055081540363
+    surface of four slices at 91, 182, 365 and 730 days; fit of 23 quotes of the one-year slice
+
+    price_and_greeks  returned 9.2270055081540363; 524288 calls per batch
+    implied_vol       returned 0.19999999999999971; 65536 calls per batch
+    bump_greeks       returned 0.58685114616707779; 16384 calls per batch
+    monte_carlo       returned 9.2654458141056377; 16 calls per batch
+    crank_nicolson    returned 9.2270195802670401; 4 calls per batch
+    fit_svi_slice     returned 4.9404924595819466e-15; 16 calls per batch
+    butterfly_test    returned 0.32242587682427831; 512 calls per batch
+    calendar_test     returned 0.0051386743624992036; 128 calls per batch
+    surface_price     returned 9.0756285228474241; 131072 calls per batch
+
+    round entry_point ns_per_call
+    0 price_and_greeks 72.1
+    0 implied_vol 307.8
+    0 bump_greeks 1298.4
+    0 monte_carlo 1713693.8
+    0 crank_nicolson 4639725.0
+    0 fit_svi_slice 2057937.5
+    0 butterfly_test 50603.7
+    0 calendar_test 254026.6
+    0 surface_price 191.2
+    1 implied_vol 314.1
+    1 bump_greeks 1302.2
+    1 monte_carlo 1737275.0
+    1 crank_nicolson 4747325.0
+    1 fit_svi_slice 2038593.8
+    1 butterfly_test 50541.0
+    1 calendar_test 260517.2
+    1 surface_price 193.1
+    1 price_and_greeks 68.9
+    2 bump_greeks 1298.9
+    2 monte_carlo 1716687.5
+    2 crank_nicolson 4584000.0
+    2 fit_svi_slice 1994337.5
+    2 butterfly_test 50305.3
+    2 calendar_test 251397.7
+    2 surface_price 186.2
+    2 price_and_greeks 71.0
+    2 implied_vol 306.3
+    3 monte_carlo 1767956.2
+    3 crank_nicolson 4923325.0
+    3 fit_svi_slice 2004437.5
+    3 butterfly_test 51052.7
+    3 calendar_test 246694.5
+    3 surface_price 182.3
+    3 price_and_greeks 69.0
+    3 implied_vol 306.1
+    3 bump_greeks 1299.6
+    4 crank_nicolson 4589550.0
+    4 fit_svi_slice 1991050.0
+    4 butterfly_test 50537.3
+    4 calendar_test 247534.4
+    4 surface_price 187.2
+    4 price_and_greeks 69.7
+    4 implied_vol 307.1
+    4 bump_greeks 1304.2
+    4 monte_carlo 1743175.0
+    5 fit_svi_slice 2040481.2
+    5 butterfly_test 50512.3
+    5 calendar_test 250327.3
+    5 surface_price 183.9
+    5 price_and_greeks 69.0
+    5 implied_vol 311.8
+    5 bump_greeks 1302.8
+    5 monte_carlo 1721143.8
+    5 crank_nicolson 4573325.0
+    6 butterfly_test 50415.4
+    6 calendar_test 246957.0
+    6 surface_price 183.4
+    6 price_and_greeks 70.7
+    6 implied_vol 306.1
+    6 bump_greeks 1307.3
+    6 monte_carlo 1729450.0
+    6 crank_nicolson 4815700.0
+    6 fit_svi_slice 2049893.7
+    7 calendar_test 247996.1
+    7 surface_price 184.0
+    7 price_and_greeks 68.8
+    7 implied_vol 306.6
+    7 bump_greeks 1300.9
+    7 monte_carlo 1722718.8
+    7 crank_nicolson 4568425.0
+    7 fit_svi_slice 1986112.5
+    7 butterfly_test 50563.9
+    8 surface_price 186.3
+    8 price_and_greeks 69.6
+    8 implied_vol 320.6
+    8 bump_greeks 1310.4
+    8 monte_carlo 1724112.5
+    8 crank_nicolson 4642950.0
+    8 fit_svi_slice 2091175.0
+    8 butterfly_test 50682.4
+    8 calendar_test 248551.6
+    9 price_and_greeks 74.6
+    9 implied_vol 317.3
+    9 bump_greeks 1305.7
+    9 monte_carlo 1722962.5
+    9 crank_nicolson 4578825.0
+    9 fit_svi_slice 1998675.0
+    9 butterfly_test 50234.0
+    9 calendar_test 248770.3
+    9 surface_price 186.6
+    10 implied_vol 315.3
+    10 bump_greeks 1323.3
+    10 monte_carlo 1737812.5
+    10 crank_nicolson 4549700.0
+    10 fit_svi_slice 2025125.0
+    10 butterfly_test 51202.1
+    10 calendar_test 248684.4
+    10 surface_price 183.6
+    10 price_and_greeks 69.0
+    11 bump_greeks 1312.8
+    11 monte_carlo 1715731.2
+    11 crank_nicolson 4546700.0
+    11 fit_svi_slice 2019487.5
+    11 butterfly_test 50279.9
+    11 calendar_test 245439.1
+    11 surface_price 187.6
+    11 price_and_greeks 70.1
+    11 implied_vol 316.1
+    12 monte_carlo 1722731.2
+    12 crank_nicolson 4604150.0
+    12 fit_svi_slice 2012431.2
+    12 butterfly_test 51484.6
+    12 calendar_test 249633.6
+    12 surface_price 183.2
+    12 price_and_greeks 70.6
+    12 implied_vol 305.2
+    12 bump_greeks 1354.2
+    13 crank_nicolson 4565525.0
+    13 fit_svi_slice 1990456.2
+    13 butterfly_test 50194.9
+    13 calendar_test 247185.9
+    13 surface_price 182.6
+    13 price_and_greeks 70.6
+    13 implied_vol 317.0
+    13 bump_greeks 1344.1
+    13 monte_carlo 1725612.5
+    14 fit_svi_slice 2015531.2
+    14 butterfly_test 51342.2
+    14 calendar_test 252201.6
+    14 surface_price 182.9
+    14 price_and_greeks 68.8
+    14 implied_vol 309.5
+    14 bump_greeks 1308.2
+    14 monte_carlo 1712025.0
+    14 crank_nicolson 4531600.0
+    15 butterfly_test 50393.4
+    15 calendar_test 245127.3
+    15 surface_price 182.9
+    15 price_and_greeks 70.4
+    15 implied_vol 306.1
+    15 bump_greeks 1338.5
+    15 monte_carlo 1724675.0
+    15 crank_nicolson 4541700.0
+    15 fit_svi_slice 2022656.2
+    16 calendar_test 254118.8
+    16 surface_price 183.1
+    16 price_and_greeks 70.2
+    16 implied_vol 310.8
+    16 bump_greeks 1307.2
+    16 monte_carlo 1708881.2
+    16 crank_nicolson 4554650.0
+    16 fit_svi_slice 1987875.0
+    16 butterfly_test 49964.8
+    17 surface_price 182.7
+    17 price_and_greeks 69.4
+    17 implied_vol 317.0
+    17 bump_greeks 1332.4
+    17 monte_carlo 1732581.2
+    17 crank_nicolson 4576100.0
+    17 fit_svi_slice 1977200.0
+    17 butterfly_test 50583.0
+    17 calendar_test 260386.7
+    18 price_and_greeks 69.8
+    18 implied_vol 316.4
+    18 bump_greeks 1301.9
+    18 monte_carlo 1710243.8
+    18 crank_nicolson 4530050.0
+    18 fit_svi_slice 1984156.2
+    18 butterfly_test 50018.8
+    18 calendar_test 245103.9
+    18 surface_price 182.7
+    19 implied_vol 303.4
+    19 bump_greeks 1327.1
+    19 monte_carlo 1716206.2
+    19 crank_nicolson 4612350.0
+    19 fit_svi_slice 1988118.8
+    19 butterfly_test 49878.9
+    19 calendar_test 251832.8
+    19 surface_price 192.1
+    19 price_and_greeks 68.6
+    20 bump_greeks 1309.0
+    20 monte_carlo 1709350.0
+    20 crank_nicolson 4558725.0
+    20 fit_svi_slice 1979437.5
+    20 butterfly_test 50274.8
+    20 calendar_test 245820.3
+    20 surface_price 182.9
+    20 price_and_greeks 68.9
+    20 implied_vol 331.6
+    21 monte_carlo 1711443.8
+    21 crank_nicolson 4715050.0
+    21 fit_svi_slice 2007743.8
+    21 butterfly_test 50030.9
+    21 calendar_test 258957.0
+    21 surface_price 188.3
+    21 price_and_greeks 72.0
+    21 implied_vol 316.6
+    21 bump_greeks 1339.5
+    22 crank_nicolson 4550900.0
+    22 fit_svi_slice 2031331.2
+    22 butterfly_test 50205.3
+    22 calendar_test 245399.2
+    22 surface_price 185.4
+    22 price_and_greeks 69.4
+    22 implied_vol 324.4
+    22 bump_greeks 1317.9
+    22 monte_carlo 1741831.2
+    23 fit_svi_slice 2029568.8
+    23 butterfly_test 50511.7
+    23 calendar_test 255303.1
+    23 surface_price 190.8
+    23 price_and_greeks 70.2
+    23 implied_vol 310.8
+    23 bump_greeks 1331.2
+    23 monte_carlo 1712625.0
+    23 crank_nicolson 4542825.0
+    24 butterfly_test 49984.2
+    24 calendar_test 244926.6
+    24 surface_price 182.2
+    24 price_and_greeks 69.5
+    24 implied_vol 313.2
+    24 bump_greeks 1328.8
+    24 monte_carlo 1711268.8
+    24 crank_nicolson 4603900.0
+    24 fit_svi_slice 2011425.0
+
+    entry point               median      min round      max round
+    price_and_greeks         69.7 ns        68.6 ns        74.6 ns
+    implied_vol             311.8 ns       303.4 ns       331.6 ns
+    bump_greeks            1309.0 ns      1298.4 ns      1354.2 ns
+    monte_carlo         1722718.8 ns   1708881.2 ns   1767956.2 ns
+    crank_nicolson      4576100.0 ns   4530050.0 ns   4923325.0 ns
+    fit_svi_slice       2011425.0 ns   1977200.0 ns   2091175.0 ns
+    butterfly_test        50415.4 ns     49878.9 ns     51484.6 ns
+    calendar_test        248684.4 ns    244926.6 ns    260517.2 ns
+    surface_price           183.9 ns       182.2 ns       193.1 ns
+
+  run 2
 
     touchstone_timing: 25 rounds of 5 batches, each batch at least 20 ms
     call K=100 T=1; S=100 sigma=0.2 r=0.05 q=0.02; implied_vol target 9.2270055081540363
@@ -139,496 +429,242 @@ the module's figures (section 9).
     surface_price     returned 9.0756285228474241; 131072 calls per batch
 
     round entry_point ns_per_call
-    0 price_and_greeks 75.5
-    0 implied_vol 309.2
-    0 bump_greeks 1303.2
-    0 monte_carlo 1701400.0
-    0 crank_nicolson 4584537.5
-    0 fit_svi_slice 1989675.0
-    0 butterfly_test 50055.1
-    0 calendar_test 247039.8
-    0 surface_price 182.7
-    1 implied_vol 304.1
-    1 bump_greeks 1298.3
-    1 monte_carlo 1722362.5
-    1 crank_nicolson 4579225.0
-    1 fit_svi_slice 1980731.2
-    1 butterfly_test 50301.8
-    1 calendar_test 299991.4
-    1 surface_price 184.6
-    1 price_and_greeks 69.0
-    2 bump_greeks 1305.3
-    2 monte_carlo 1702893.8
-    2 crank_nicolson 4559262.5
-    2 fit_svi_slice 1973943.8
-    2 butterfly_test 49983.6
-    2 calendar_test 246397.7
-    2 surface_price 181.9
-    2 price_and_greeks 68.7
-    2 implied_vol 302.6
-    3 monte_carlo 1705118.8
-    3 crank_nicolson 4569400.0
-    3 fit_svi_slice 2043868.8
-    3 butterfly_test 51489.1
-    3 calendar_test 247513.3
-    3 surface_price 182.4
-    3 price_and_greeks 69.5
-    3 implied_vol 303.8
-    3 bump_greeks 1294.1
-    4 crank_nicolson 4557850.0
-    4 fit_svi_slice 1977268.8
-    4 butterfly_test 50278.9
-    4 calendar_test 244044.5
-    4 surface_price 181.7
-    4 price_and_greeks 68.5
-    4 implied_vol 301.5
-    4 bump_greeks 1292.5
-    4 monte_carlo 1720587.5
-    5 fit_svi_slice 2128531.2
-    5 butterfly_test 51770.7
-    5 calendar_test 245555.5
-    5 surface_price 182.2
-    5 price_and_greeks 68.6
-    5 implied_vol 306.6
-    5 bump_greeks 1308.9
-    5 monte_carlo 1707168.8
-    5 crank_nicolson 4543212.5
-    6 butterfly_test 50241.0
-    6 calendar_test 245464.1
-    6 surface_price 181.7
-    6 price_and_greeks 68.1
-    6 implied_vol 302.7
-    6 bump_greeks 1297.1
-    6 monte_carlo 1715493.8
-    6 crank_nicolson 4662050.0
-    6 fit_svi_slice 2306656.2
-    7 calendar_test 244207.0
-    7 surface_price 181.6
-    7 price_and_greeks 68.6
-    7 implied_vol 305.1
-    7 bump_greeks 1302.0
-    7 monte_carlo 1731800.0
-    7 crank_nicolson 4520862.5
-    7 fit_svi_slice 1979981.2
-    7 butterfly_test 49921.5
-    8 surface_price 183.8
-    8 price_and_greeks 68.8
-    8 implied_vol 301.6
-    8 bump_greeks 1291.9
-    8 monte_carlo 1821725.0
-    8 crank_nicolson 4799600.0
-    8 fit_svi_slice 1987631.2
-    8 butterfly_test 50087.3
-    8 calendar_test 244104.7
-    9 price_and_greeks 69.1
-    9 implied_vol 304.9
-    9 bump_greeks 1297.8
-    9 monte_carlo 1703406.2
-    9 crank_nicolson 4558762.5
-    9 fit_svi_slice 1981875.0
-    9 butterfly_test 50026.4
-    9 calendar_test 243364.1
-    9 surface_price 182.3
-    10 implied_vol 302.8
-    10 bump_greeks 1289.7
-    10 monte_carlo 1727131.2
-    10 crank_nicolson 4712125.0
-    10 fit_svi_slice 1977706.2
-    10 butterfly_test 49917.2
-    10 calendar_test 243803.9
-    10 surface_price 182.2
-    10 price_and_greeks 68.2
-    11 bump_greeks 1303.0
-    11 monte_carlo 1704681.2
-    11 crank_nicolson 4548237.5
-    11 fit_svi_slice 1973912.5
-    11 butterfly_test 49963.1
-    11 calendar_test 243646.1
-    11 surface_price 182.5
-    11 price_and_greeks 68.3
-    11 implied_vol 307.9
-    12 monte_carlo 1800556.2
-    12 crank_nicolson 4571512.5
-    12 fit_svi_slice 1979443.8
-    12 butterfly_test 49874.0
-    12 calendar_test 243273.4
-    12 surface_price 181.8
-    12 price_and_greeks 68.8
-    12 implied_vol 304.2
-    12 bump_greeks 1298.9
-    13 crank_nicolson 4519425.0
-    13 fit_svi_slice 2015968.7
-    13 butterfly_test 49963.9
-    13 calendar_test 246983.6
-    13 surface_price 182.2
-    13 price_and_greeks 68.4
-    13 implied_vol 345.1
-    13 bump_greeks 1514.0
-    13 monte_carlo 1716931.2
-    14 fit_svi_slice 1997125.0
-    14 butterfly_test 49858.0
-    14 calendar_test 244564.8
-    14 surface_price 181.6
-    14 price_and_greeks 68.8
-    14 implied_vol 304.2
-    14 bump_greeks 1299.3
-    14 monte_carlo 1699625.0
-    14 crank_nicolson 4523325.0
-    15 butterfly_test 49854.7
-    15 calendar_test 245201.6
-    15 surface_price 182.4
-    15 price_and_greeks 68.9
-    15 implied_vol 364.3
-    15 bump_greeks 1445.3
-    15 monte_carlo 1705062.5
-    15 crank_nicolson 4513250.0
-    15 fit_svi_slice 1975612.5
-    16 calendar_test 244735.9
-    16 surface_price 181.8
-    16 price_and_greeks 68.6
-    16 implied_vol 305.1
-    16 bump_greeks 1290.6
-    16 monte_carlo 1708037.5
-    16 crank_nicolson 4548037.5
-    16 fit_svi_slice 1999993.8
-    16 butterfly_test 49981.6
-    17 surface_price 184.2
-    17 price_and_greeks 71.0
-    17 implied_vol 332.0
-    17 bump_greeks 1296.6
-    17 monte_carlo 1705675.0
-    17 crank_nicolson 4518237.5
-    17 fit_svi_slice 1974943.8
-    17 butterfly_test 49828.7
-    17 calendar_test 243985.2
-    18 price_and_greeks 70.0
-    18 implied_vol 304.0
-    18 bump_greeks 1305.7
-    18 monte_carlo 1691412.5
-    18 crank_nicolson 4526987.5
-    18 fit_svi_slice 1975193.8
-    18 butterfly_test 49844.7
-    18 calendar_test 246150.0
-    18 surface_price 223.4
-    19 implied_vol 310.9
-    19 bump_greeks 1290.0
-    19 monte_carlo 1699850.0
-    19 crank_nicolson 4524787.5
-    19 fit_svi_slice 1977293.8
-    19 butterfly_test 49735.2
-    19 calendar_test 243613.3
-    19 surface_price 182.8
-    19 price_and_greeks 68.1
-    20 bump_greeks 1290.7
-    20 monte_carlo 1694943.8
-    20 crank_nicolson 4506837.5
-    20 fit_svi_slice 1968387.5
-    20 butterfly_test 50008.8
-    20 calendar_test 297329.7
-    20 surface_price 226.1
-    20 price_and_greeks 68.6
-    20 implied_vol 313.7
-    21 monte_carlo 1696493.8
-    21 crank_nicolson 4529600.0
-    21 fit_svi_slice 1987868.8
-    21 butterfly_test 49807.8
-    21 calendar_test 257635.2
-    21 surface_price 183.8
-    21 price_and_greeks 68.3
-    21 implied_vol 301.4
-    21 bump_greeks 1292.5
-    22 crank_nicolson 4501625.0
-    22 fit_svi_slice 2027637.5
-    22 butterfly_test 50921.5
-    22 calendar_test 259012.5
-    22 surface_price 182.6
-    22 price_and_greeks 69.0
-    22 implied_vol 301.2
-    22 bump_greeks 1290.3
-    22 monte_carlo 1688518.8
-    23 fit_svi_slice 1982100.0
-    23 butterfly_test 49802.1
-    23 calendar_test 243762.5
-    23 surface_price 182.0
-    23 price_and_greeks 69.1
-    23 implied_vol 300.9
-    23 bump_greeks 1299.3
-    23 monte_carlo 1715050.0
-    23 crank_nicolson 4594137.5
-    24 butterfly_test 51075.2
-    24 calendar_test 247882.0
-    24 surface_price 181.5
-    24 price_and_greeks 68.7
-    24 implied_vol 309.5
-    24 bump_greeks 1292.8
-    24 monte_carlo 1701412.5
-    24 crank_nicolson 4511875.0
-    24 fit_svi_slice 1983256.2
-
-    entry point               median      min round      max round
-    price_and_greeks         68.7 ns        68.1 ns        75.5 ns
-    implied_vol             304.2 ns       300.9 ns       364.3 ns
-    bump_greeks            1297.8 ns      1289.7 ns      1514.0 ns
-    monte_carlo         1705118.8 ns   1688518.8 ns   1821725.0 ns
-    crank_nicolson      4548037.5 ns   4501625.0 ns   4799600.0 ns
-    fit_svi_slice       1981875.0 ns   1968387.5 ns   2306656.2 ns
-    butterfly_test        49981.6 ns     49735.2 ns     51770.7 ns
-    calendar_test        245201.6 ns    243273.4 ns    299991.4 ns
-    surface_price           182.3 ns       181.5 ns       226.1 ns
-
-  run 2
-
-    touchstone_timing: 25 rounds of 5 batches, each batch at least 20 ms
-    call K=100 T=1; S=100 sigma=0.2 r=0.05 q=0.02; implied_vol target 9.2270055081540363
-    surface of four slices at 91, 182, 365 and 730 days; fit of 23 quotes of the one-year slice
-
-    price_and_greeks  returned 9.2270055081540363; 524288 calls per batch
-    implied_vol       returned 0.19999999999999971; 131072 calls per batch
-    bump_greeks       returned 0.58685114616707779; 16384 calls per batch
-    monte_carlo       returned 9.2654458141056377; 16 calls per batch
-    crank_nicolson    returned 9.2270195802670401; 8 calls per batch
-    fit_svi_slice     returned 4.9404924595819466e-15; 16 calls per batch
-    butterfly_test    returned 0.32242587682427831; 512 calls per batch
-    calendar_test     returned 0.0051386743624992036; 128 calls per batch
-    surface_price     returned 9.0756285228474241; 131072 calls per batch
-
-    round entry_point ns_per_call
-    0 price_and_greeks 68.5
-    0 implied_vol 304.1
-    0 bump_greeks 1300.1
-    0 monte_carlo 1699331.2
-    0 crank_nicolson 4685712.5
-    0 fit_svi_slice 1977662.5
-    0 butterfly_test 49893.0
-    0 calendar_test 243908.6
-    0 surface_price 181.9
-    1 implied_vol 302.2
-    1 bump_greeks 1305.4
-    1 monte_carlo 1730137.5
-    1 crank_nicolson 4793637.5
-    1 fit_svi_slice 1975043.8
-    1 butterfly_test 49738.3
-    1 calendar_test 243504.7
-    1 surface_price 182.0
-    1 price_and_greeks 68.7
-    2 bump_greeks 1288.0
-    2 monte_carlo 1689656.2
-    2 crank_nicolson 4567362.5
-    2 fit_svi_slice 1970656.2
-    2 butterfly_test 49729.7
-    2 calendar_test 244023.4
-    2 surface_price 183.1
-    2 price_and_greeks 68.8
-    2 implied_vol 419.3
-    3 monte_carlo 1854800.0
-    3 crank_nicolson 4596087.5
-    3 fit_svi_slice 1990806.2
-    3 butterfly_test 49723.6
-    3 calendar_test 242501.6
-    3 surface_price 181.3
-    3 price_and_greeks 68.7
-    3 implied_vol 332.4
-    3 bump_greeks 1292.1
-    4 crank_nicolson 4557512.5
-    4 fit_svi_slice 2008437.5
-    4 butterfly_test 49787.7
-    4 calendar_test 252610.2
-    4 surface_price 190.1
-    4 price_and_greeks 79.1
-    4 implied_vol 304.1
-    4 bump_greeks 1295.0
-    4 monte_carlo 1688581.2
-    5 fit_svi_slice 1982750.0
-    5 butterfly_test 49839.8
-    5 calendar_test 242124.2
-    5 surface_price 190.0
-    5 price_and_greeks 69.3
-    5 implied_vol 303.9
-    5 bump_greeks 1298.0
-    5 monte_carlo 1684512.5
-    5 crank_nicolson 4535975.0
-    6 butterfly_test 50739.8
-    6 calendar_test 294008.6
-    6 surface_price 185.3
-    6 price_and_greeks 69.3
-    6 implied_vol 310.5
-    6 bump_greeks 1300.0
-    6 monte_carlo 1687650.0
-    6 crank_nicolson 4512950.0
-    6 fit_svi_slice 2026781.2
-    7 calendar_test 243956.2
-    7 surface_price 180.8
-    7 price_and_greeks 68.1
-    7 implied_vol 301.2
-    7 bump_greeks 1293.1
-    7 monte_carlo 1726931.2
-    7 crank_nicolson 4659625.0
-    7 fit_svi_slice 1973493.8
-    7 butterfly_test 50024.8
-    8 surface_price 187.9
-    8 price_and_greeks 69.3
-    8 implied_vol 301.9
-    8 bump_greeks 1295.6
-    8 monte_carlo 1690875.0
-    8 crank_nicolson 4523700.0
-    8 fit_svi_slice 1985400.0
-    8 butterfly_test 49615.6
-    8 calendar_test 242520.3
-    9 price_and_greeks 68.1
-    9 implied_vol 316.2
-    9 bump_greeks 1351.8
-    9 monte_carlo 1713643.8
-    9 crank_nicolson 4521900.0
-    9 fit_svi_slice 1966850.0
-    9 butterfly_test 49847.3
-    9 calendar_test 243903.9
-    9 surface_price 182.8
-    10 implied_vol 305.0
-    10 bump_greeks 1298.5
-    10 monte_carlo 1682837.5
-    10 crank_nicolson 4521387.5
-    10 fit_svi_slice 1960025.0
-    10 butterfly_test 49493.6
-    10 calendar_test 245025.0
-    10 surface_price 185.6
-    10 price_and_greeks 73.7
-    11 bump_greeks 1315.7
-    11 monte_carlo 1694668.8
-    11 crank_nicolson 4501987.5
-    11 fit_svi_slice 1958650.0
-    11 butterfly_test 49704.9
-    11 calendar_test 242239.8
-    11 surface_price 182.7
+    0 price_and_greeks 69.2
+    0 implied_vol 306.6
+    0 bump_greeks 1305.3
+    0 monte_carlo 1716418.8
+    0 crank_nicolson 4649087.5
+    0 fit_svi_slice 2029450.0
+    0 butterfly_test 49892.4
+    0 calendar_test 252218.8
+    0 surface_price 211.1
+    1 implied_vol 305.7
+    1 bump_greeks 1306.7
+    1 monte_carlo 1715750.0
+    1 crank_nicolson 4569762.5
+    1 fit_svi_slice 2008931.2
+    1 butterfly_test 49943.0
+    1 calendar_test 250237.5
+    1 surface_price 181.9
+    1 price_and_greeks 69.4
+    2 bump_greeks 1322.4
+    2 monte_carlo 1712275.0
+    2 crank_nicolson 4672225.0
+    2 fit_svi_slice 1984775.0
+    2 butterfly_test 50143.8
+    2 calendar_test 256725.8
+    2 surface_price 186.5
+    2 price_and_greeks 69.9
+    2 implied_vol 313.1
+    3 monte_carlo 1698812.5
+    3 crank_nicolson 4564937.5
+    3 fit_svi_slice 1979418.8
+    3 butterfly_test 49889.5
+    3 calendar_test 258808.6
+    3 surface_price 182.9
+    3 price_and_greeks 70.1
+    3 implied_vol 317.3
+    3 bump_greeks 1337.2
+    4 crank_nicolson 4622000.0
+    4 fit_svi_slice 1995906.2
+    4 butterfly_test 50845.1
+    4 calendar_test 252080.5
+    4 surface_price 182.6
+    4 price_and_greeks 71.1
+    4 implied_vol 312.1
+    4 bump_greeks 1319.7
+    4 monte_carlo 1688387.5
+    5 fit_svi_slice 1975818.8
+    5 butterfly_test 50204.7
+    5 calendar_test 250471.9
+    5 surface_price 182.7
+    5 price_and_greeks 69.7
+    5 implied_vol 325.1
+    5 bump_greeks 1356.0
+    5 monte_carlo 1695362.5
+    5 crank_nicolson 4562562.5
+    6 butterfly_test 50842.6
+    6 calendar_test 245610.9
+    6 surface_price 183.1
+    6 price_and_greeks 72.3
+    6 implied_vol 308.9
+    6 bump_greeks 1302.2
+    6 monte_carlo 1697793.8
+    6 crank_nicolson 4508850.0
+    6 fit_svi_slice 1994243.8
+    7 calendar_test 250847.7
+    7 surface_price 184.9
+    7 price_and_greeks 70.0
+    7 implied_vol 363.9
+    7 bump_greeks 1361.6
+    7 monte_carlo 1694325.0
+    7 crank_nicolson 4661887.5
+    7 fit_svi_slice 2039906.2
+    7 butterfly_test 49971.7
+    8 surface_price 183.0
+    8 price_and_greeks 70.8
+    8 implied_vol 308.6
+    8 bump_greeks 1335.5
+    8 monte_carlo 1705631.2
+    8 crank_nicolson 4535650.0
+    8 fit_svi_slice 1980862.5
+    8 butterfly_test 49966.8
+    8 calendar_test 249588.3
+    9 price_and_greeks 71.0
+    9 implied_vol 305.6
+    9 bump_greeks 1298.1
+    9 monte_carlo 1722987.5
+    9 crank_nicolson 4642587.5
+    9 fit_svi_slice 1975712.5
+    9 butterfly_test 50061.3
+    9 calendar_test 251433.6
+    9 surface_price 181.9
+    10 implied_vol 302.6
+    10 bump_greeks 1327.6
+    10 monte_carlo 1692025.0
+    10 crank_nicolson 4539937.5
+    10 fit_svi_slice 1977618.8
+    10 butterfly_test 49873.8
+    10 calendar_test 249600.0
+    10 surface_price 188.6
+    10 price_and_greeks 70.3
+    11 bump_greeks 1336.2
+    11 monte_carlo 1769606.2
+    11 crank_nicolson 4573387.5
+    11 fit_svi_slice 1992575.0
+    11 butterfly_test 49989.3
+    11 calendar_test 252631.2
+    11 surface_price 182.2
     11 price_and_greeks 68.6
-    11 implied_vol 303.4
-    12 monte_carlo 1677850.0
-    12 crank_nicolson 4513212.5
-    12 fit_svi_slice 1953875.0
-    12 butterfly_test 49979.9
-    12 calendar_test 258122.7
-    12 surface_price 185.4
-    12 price_and_greeks 68.4
-    12 implied_vol 302.6
-    12 bump_greeks 1338.5
-    13 crank_nicolson 4534387.5
-    13 fit_svi_slice 1975300.0
-    13 butterfly_test 49827.3
-    13 calendar_test 243269.5
-    13 surface_price 180.8
-    13 price_and_greeks 68.2
-    13 implied_vol 302.2
-    13 bump_greeks 1287.4
-    13 monte_carlo 1708537.5
-    14 fit_svi_slice 2045568.8
-    14 butterfly_test 50799.8
-    14 calendar_test 244050.0
-    14 surface_price 181.8
-    14 price_and_greeks 68.0
-    14 implied_vol 307.5
-    14 bump_greeks 1292.4
-    14 monte_carlo 1685831.2
-    14 crank_nicolson 4510925.0
-    15 butterfly_test 49733.2
-    15 calendar_test 250457.0
-    15 surface_price 182.1
-    15 price_and_greeks 68.0
-    15 implied_vol 304.5
-    15 bump_greeks 1339.7
-    15 monte_carlo 1748600.0
-    15 crank_nicolson 4564212.5
-    15 fit_svi_slice 1977568.8
-    16 calendar_test 247757.8
-    16 surface_price 180.9
-    16 price_and_greeks 68.6
-    16 implied_vol 303.6
-    16 bump_greeks 1297.2
-    16 monte_carlo 1683893.8
-    16 crank_nicolson 4532462.5
-    16 fit_svi_slice 1967556.2
-    16 butterfly_test 49721.5
-    17 surface_price 181.9
-    17 price_and_greeks 69.2
-    17 implied_vol 312.5
-    17 bump_greeks 1335.1
-    17 monte_carlo 1694175.0
-    17 crank_nicolson 4516012.5
-    17 fit_svi_slice 1960368.8
-    17 butterfly_test 49782.6
-    17 calendar_test 250592.2
-    18 price_and_greeks 68.6
-    18 implied_vol 301.9
-    18 bump_greeks 1291.0
-    18 monte_carlo 1689837.5
-    18 crank_nicolson 4513037.5
-    18 fit_svi_slice 1949925.0
-    18 butterfly_test 50004.9
-    18 calendar_test 248482.0
-    18 surface_price 204.2
-    19 implied_vol 306.8
-    19 bump_greeks 1293.8
-    19 monte_carlo 1683437.5
-    19 crank_nicolson 4514250.0
-    19 fit_svi_slice 1977231.2
-    19 butterfly_test 49786.1
-    19 calendar_test 242440.6
-    19 surface_price 183.7
-    19 price_and_greeks 68.2
-    20 bump_greeks 1287.5
-    20 monte_carlo 1691043.8
-    20 crank_nicolson 4581250.0
-    20 fit_svi_slice 1997331.2
-    20 butterfly_test 50006.6
-    20 calendar_test 265968.0
-    20 surface_price 183.7
-    20 price_and_greeks 68.0
-    20 implied_vol 304.2
-    21 monte_carlo 1685981.2
-    21 crank_nicolson 4512937.5
-    21 fit_svi_slice 1956143.8
-    21 butterfly_test 49830.5
-    21 calendar_test 240845.3
-    21 surface_price 180.9
-    21 price_and_greeks 68.4
-    21 implied_vol 309.4
-    21 bump_greeks 1331.7
-    22 crank_nicolson 4548937.5
-    22 fit_svi_slice 2092825.0
-    22 butterfly_test 49753.3
-    22 calendar_test 242121.1
-    22 surface_price 181.2
-    22 price_and_greeks 69.3
-    22 implied_vol 303.4
-    22 bump_greeks 1302.6
-    22 monte_carlo 1768231.2
-    23 fit_svi_slice 1961075.0
-    23 butterfly_test 49633.4
-    23 calendar_test 240767.2
-    23 surface_price 180.7
-    23 price_and_greeks 72.8
-    23 implied_vol 315.0
-    23 bump_greeks 1417.1
-    23 monte_carlo 1708225.0
-    23 crank_nicolson 4548625.0
-    24 butterfly_test 49754.1
-    24 calendar_test 246282.8
-    24 surface_price 180.6
-    24 price_and_greeks 68.0
-    24 implied_vol 301.8
-    24 bump_greeks 1294.3
-    24 monte_carlo 1684793.8
-    24 crank_nicolson 4539975.0
-    24 fit_svi_slice 1978875.0
+    11 implied_vol 307.9
+    12 monte_carlo 1694418.8
+    12 crank_nicolson 4555875.0
+    12 fit_svi_slice 1966456.2
+    12 butterfly_test 50551.8
+    12 calendar_test 265570.3
+    12 surface_price 186.0
+    12 price_and_greeks 69.1
+    12 implied_vol 319.2
+    12 bump_greeks 1320.0
+    13 crank_nicolson 4512625.0
+    13 fit_svi_slice 1987018.8
+    13 butterfly_test 50422.7
+    13 calendar_test 252979.7
+    13 surface_price 181.7
+    13 price_and_greeks 69.6
+    13 implied_vol 308.2
+    13 bump_greeks 1301.3
+    13 monte_carlo 1688512.5
+    14 fit_svi_slice 2000750.0
+    14 butterfly_test 50235.9
+    14 calendar_test 253363.3
+    14 surface_price 182.8
+    14 price_and_greeks 70.1
+    14 implied_vol 344.5
+    14 bump_greeks 1320.8
+    14 monte_carlo 1701925.0
+    14 crank_nicolson 4527262.5
+    15 butterfly_test 50184.2
+    15 calendar_test 245714.8
+    15 surface_price 181.5
+    15 price_and_greeks 69.0
+    15 implied_vol 303.7
+    15 bump_greeks 1309.3
+    15 monte_carlo 1696431.2
+    15 crank_nicolson 4560737.5
+    15 fit_svi_slice 2058656.2
+    16 calendar_test 251147.7
+    16 surface_price 183.1
+    16 price_and_greeks 72.8
+    16 implied_vol 311.1
+    16 bump_greeks 1327.7
+    16 monte_carlo 1690893.8
+    16 crank_nicolson 4546437.5
+    16 fit_svi_slice 1982100.0
+    16 butterfly_test 49829.1
+    17 surface_price 182.0
+    17 price_and_greeks 69.5
+    17 implied_vol 302.4
+    17 bump_greeks 1302.5
+    17 monte_carlo 1688431.2
+    17 crank_nicolson 4546887.5
+    17 fit_svi_slice 2117856.2
+    17 butterfly_test 50639.1
+    17 calendar_test 273228.9
+    18 price_and_greeks 72.7
+    18 implied_vol 303.6
+    18 bump_greeks 1305.4
+    18 monte_carlo 1692743.8
+    18 crank_nicolson 4548375.0
+    18 fit_svi_slice 1985637.5
+    18 butterfly_test 49723.2
+    18 calendar_test 247291.4
+    18 surface_price 186.1
+    19 implied_vol 305.1
+    19 bump_greeks 1302.5
+    19 monte_carlo 1685900.0
+    19 crank_nicolson 4550050.0
+    19 fit_svi_slice 1999375.0
+    19 butterfly_test 50130.1
+    19 calendar_test 270608.6
+    19 surface_price 202.6
+    19 price_and_greeks 71.1
+    20 bump_greeks 1310.5
+    20 monte_carlo 1689750.0
+    20 crank_nicolson 4600825.0
+    20 fit_svi_slice 2082681.2
+    20 butterfly_test 50091.6
+    20 calendar_test 244386.7
+    20 surface_price 182.8
+    20 price_and_greeks 69.4
+    20 implied_vol 304.0
+    21 monte_carlo 1763068.8
+    21 crank_nicolson 4566425.0
+    21 fit_svi_slice 1985906.2
+    21 butterfly_test 50303.7
+    21 calendar_test 260023.4
+    21 surface_price 182.2
+    21 price_and_greeks 68.7
+    21 implied_vol 304.6
+    21 bump_greeks 1432.3
+    22 crank_nicolson 4537700.0
+    22 fit_svi_slice 1996925.0
+    22 butterfly_test 49748.6
+    22 calendar_test 243995.3
+    22 surface_price 193.5
+    22 price_and_greeks 69.7
+    22 implied_vol 321.0
+    22 bump_greeks 1371.8
+    22 monte_carlo 1701456.2
+    23 fit_svi_slice 1972887.5
+    23 butterfly_test 51510.4
+    23 calendar_test 260333.6
+    23 surface_price 181.4
+    23 price_and_greeks 69.7
+    23 implied_vol 320.6
+    23 bump_greeks 1354.6
+    23 monte_carlo 1720468.8
+    23 crank_nicolson 4515987.5
+    24 butterfly_test 49852.1
+    24 calendar_test 248277.3
+    24 surface_price 184.1
+    24 price_and_greeks 69.6
+    24 implied_vol 325.2
+    24 bump_greeks 1316.3
+    24 monte_carlo 1690737.5
+    24 crank_nicolson 4515350.0
+    24 fit_svi_slice 2063325.0
 
     entry point               median      min round      max round
-    price_and_greeks         68.6 ns        68.0 ns        79.1 ns
-    implied_vol             304.1 ns       301.2 ns       419.3 ns
-    bump_greeks            1298.0 ns      1287.4 ns      1417.1 ns
-    monte_carlo         1690875.0 ns   1677850.0 ns   1854800.0 ns
-    crank_nicolson      4534387.5 ns   4501987.5 ns   4793637.5 ns
-    fit_svi_slice       1975300.0 ns   1949925.0 ns   2092825.0 ns
-    butterfly_test        49786.1 ns     49493.6 ns     50799.8 ns
-    calendar_test        243956.2 ns    240767.2 ns    294008.6 ns
-    surface_price           182.1 ns       180.6 ns       204.2 ns
+    price_and_greeks         69.7 ns        68.6 ns        72.8 ns
+    implied_vol             308.6 ns       302.4 ns       363.9 ns
+    bump_greeks            1320.0 ns      1298.1 ns      1432.3 ns
+    monte_carlo         1696431.2 ns   1685900.0 ns   1769606.2 ns
+    crank_nicolson      4555875.0 ns   4508850.0 ns   4672225.0 ns
+    fit_svi_slice       1992575.0 ns   1966456.2 ns   2117856.2 ns
+    butterfly_test        50091.6 ns     49723.2 ns     51510.4 ns
+    calendar_test        251433.6 ns    243995.3 ns    273228.9 ns
+    surface_price           182.9 ns       181.4 ns       211.1 ns
 
   run 3
 
@@ -647,273 +683,273 @@ the module's figures (section 9).
     surface_price     returned 9.0756285228474241; 131072 calls per batch
 
     round entry_point ns_per_call
-    0 price_and_greeks 69.6
-    0 implied_vol 301.9
-    0 bump_greeks 1290.3
-    0 monte_carlo 1684975.0
-    0 crank_nicolson 4520612.5
-    0 fit_svi_slice 1977600.0
-    0 butterfly_test 49895.9
-    0 calendar_test 244496.1
-    0 surface_price 183.6
-    1 implied_vol 307.0
-    1 bump_greeks 1293.9
-    1 monte_carlo 1685218.8
-    1 crank_nicolson 4533500.0
-    1 fit_svi_slice 1971168.8
-    1 butterfly_test 49785.2
-    1 calendar_test 251143.0
-    1 surface_price 180.8
-    1 price_and_greeks 68.7
-    2 bump_greeks 1286.9
-    2 monte_carlo 1683850.0
-    2 crank_nicolson 4592100.0
-    2 fit_svi_slice 1977581.2
-    2 butterfly_test 50790.4
-    2 calendar_test 248582.0
-    2 surface_price 181.0
-    2 price_and_greeks 68.2
-    2 implied_vol 302.9
-    3 monte_carlo 1680343.8
-    3 crank_nicolson 4535612.5
-    3 fit_svi_slice 1960218.8
-    3 butterfly_test 50093.0
-    3 calendar_test 242543.0
-    3 surface_price 181.0
-    3 price_and_greeks 68.2
-    3 implied_vol 309.3
-    3 bump_greeks 1319.3
-    4 crank_nicolson 4606087.5
-    4 fit_svi_slice 2010437.5
-    4 butterfly_test 49695.7
-    4 calendar_test 240182.0
-    4 surface_price 180.3
-    4 price_and_greeks 68.2
-    4 implied_vol 301.8
-    4 bump_greeks 1295.8
-    4 monte_carlo 1695387.5
-    5 fit_svi_slice 1954831.2
-    5 butterfly_test 49718.9
-    5 calendar_test 241691.4
-    5 surface_price 182.7
-    5 price_and_greeks 72.6
-    5 implied_vol 313.8
-    5 bump_greeks 1482.2
-    5 monte_carlo 1699143.8
-    5 crank_nicolson 4506012.5
-    6 butterfly_test 49789.1
-    6 calendar_test 246272.7
-    6 surface_price 180.5
-    6 price_and_greeks 68.4
-    6 implied_vol 303.3
-    6 bump_greeks 1293.8
-    6 monte_carlo 1688493.8
-    6 crank_nicolson 4503375.0
-    6 fit_svi_slice 1952293.8
-    7 calendar_test 244690.6
-    7 surface_price 181.6
-    7 price_and_greeks 68.8
-    7 implied_vol 305.7
-    7 bump_greeks 1292.2
-    7 monte_carlo 1685075.0
-    7 crank_nicolson 4494225.0
-    7 fit_svi_slice 1966518.8
-    7 butterfly_test 49569.7
-    8 surface_price 180.8
-    8 price_and_greeks 69.1
-    8 implied_vol 303.4
-    8 bump_greeks 1285.7
-    8 monte_carlo 1688987.5
-    8 crank_nicolson 4529650.0
-    8 fit_svi_slice 1997587.5
-    8 butterfly_test 50202.5
-    8 calendar_test 267776.6
-    9 price_and_greeks 69.1
-    9 implied_vol 302.8
-    9 bump_greeks 1298.7
-    9 monte_carlo 1680631.2
-    9 crank_nicolson 4476137.5
-    9 fit_svi_slice 1956137.5
-    9 butterfly_test 49602.3
-    9 calendar_test 239671.9
-    9 surface_price 181.7
-    10 implied_vol 303.4
-    10 bump_greeks 1289.3
-    10 monte_carlo 1697262.5
-    10 crank_nicolson 4605300.0
-    10 fit_svi_slice 2053193.8
-    10 butterfly_test 50324.4
-    10 calendar_test 242066.4
-    10 surface_price 188.6
-    10 price_and_greeks 68.7
-    11 bump_greeks 1292.6
-    11 monte_carlo 1680400.0
-    11 crank_nicolson 4498050.0
-    11 fit_svi_slice 1981987.5
-    11 butterfly_test 49650.8
-    11 calendar_test 242573.4
-    11 surface_price 180.9
-    11 price_and_greeks 68.3
-    11 implied_vol 307.5
-    12 monte_carlo 1706925.0
-    12 crank_nicolson 4585187.5
-    12 fit_svi_slice 1974743.8
-    12 butterfly_test 49500.8
-    12 calendar_test 240807.0
-    12 surface_price 194.3
-    12 price_and_greeks 75.5
-    12 implied_vol 307.6
-    12 bump_greeks 1296.8
-    13 crank_nicolson 4528137.5
-    13 fit_svi_slice 1957043.8
-    13 butterfly_test 50504.3
-    13 calendar_test 247012.5
-    13 surface_price 182.3
-    13 price_and_greeks 68.8
-    13 implied_vol 329.8
-    13 bump_greeks 1286.7
-    13 monte_carlo 1689956.2
-    14 fit_svi_slice 1958031.2
-    14 butterfly_test 49651.4
-    14 calendar_test 242540.6
-    14 surface_price 180.5
-    14 price_and_greeks 68.2
-    14 implied_vol 303.6
-    14 bump_greeks 1290.3
-    14 monte_carlo 1686762.5
-    14 crank_nicolson 4511437.5
-    15 butterfly_test 50378.3
-    15 calendar_test 248467.2
-    15 surface_price 185.3
-    15 price_and_greeks 73.4
-    15 implied_vol 303.7
-    15 bump_greeks 1294.3
-    15 monte_carlo 1686906.2
-    15 crank_nicolson 4497012.5
-    15 fit_svi_slice 1966518.8
-    16 calendar_test 241893.8
-    16 surface_price 181.3
-    16 price_and_greeks 68.8
-    16 implied_vol 304.3
-    16 bump_greeks 1293.2
-    16 monte_carlo 1680818.8
-    16 crank_nicolson 4538762.5
-    16 fit_svi_slice 1969675.0
-    16 butterfly_test 50802.3
-    17 surface_price 187.5
-    17 price_and_greeks 68.1
-    17 implied_vol 305.1
-    17 bump_greeks 1382.7
-    17 monte_carlo 1687981.2
-    17 crank_nicolson 4508650.0
-    17 fit_svi_slice 1955318.8
-    17 butterfly_test 49833.8
-    17 calendar_test 240172.7
-    18 price_and_greeks 68.8
-    18 implied_vol 302.9
-    18 bump_greeks 1301.6
-    18 monte_carlo 1691687.5
-    18 crank_nicolson 4596750.0
-    18 fit_svi_slice 2008568.7
-    18 butterfly_test 49716.2
-    18 calendar_test 240750.0
-    18 surface_price 181.0
-    19 implied_vol 300.9
-    19 bump_greeks 1294.1
-    19 monte_carlo 1693106.2
-    19 crank_nicolson 4504112.5
-    19 fit_svi_slice 1961087.5
-    19 butterfly_test 49812.5
-    19 calendar_test 243747.7
-    19 surface_price 185.4
-    19 price_and_greeks 75.6
-    20 bump_greeks 1303.2
-    20 monte_carlo 1695312.5
-    20 crank_nicolson 4619312.5
-    20 fit_svi_slice 1956312.5
-    20 butterfly_test 49603.9
-    20 calendar_test 241954.7
-    20 surface_price 181.7
-    20 price_and_greeks 68.8
-    20 implied_vol 303.0
-    21 monte_carlo 1681562.5
-    21 crank_nicolson 4511662.5
-    21 fit_svi_slice 1948006.2
-    21 butterfly_test 49620.3
-    21 calendar_test 245310.2
-    21 surface_price 184.7
-    21 price_and_greeks 69.5
-    21 implied_vol 307.5
-    21 bump_greeks 1303.8
-    22 crank_nicolson 4490012.5
-    22 fit_svi_slice 1969300.0
-    22 butterfly_test 49705.5
-    22 calendar_test 242412.5
-    22 surface_price 181.5
-    22 price_and_greeks 68.4
-    22 implied_vol 304.6
-    22 bump_greeks 1577.3
-    22 monte_carlo 1686218.8
-    23 fit_svi_slice 1985237.5
-    23 butterfly_test 49955.5
-    23 calendar_test 245221.1
-    23 surface_price 223.7
-    23 price_and_greeks 69.6
-    23 implied_vol 305.5
-    23 bump_greeks 1287.0
-    23 monte_carlo 1698537.5
-    23 crank_nicolson 4511225.0
-    24 butterfly_test 49661.3
-    24 calendar_test 241745.3
-    24 surface_price 180.8
-    24 price_and_greeks 69.9
-    24 implied_vol 304.6
-    24 bump_greeks 1360.4
-    24 monte_carlo 1705812.5
-    24 crank_nicolson 4534875.0
-    24 fit_svi_slice 2049525.0
+    0 price_and_greeks 69.4
+    0 implied_vol 306.3
+    0 bump_greeks 1303.4
+    0 monte_carlo 1727312.5
+    0 crank_nicolson 4939750.0
+    0 fit_svi_slice 2039618.7
+    0 butterfly_test 49997.7
+    0 calendar_test 242504.7
+    0 surface_price 204.6
+    1 implied_vol 307.3
+    1 bump_greeks 1294.1
+    1 monte_carlo 1703975.0
+    1 crank_nicolson 4546025.0
+    1 fit_svi_slice 1947906.2
+    1 butterfly_test 49822.5
+    1 calendar_test 255486.7
+    1 surface_price 181.2
+    1 price_and_greeks 69.4
+    2 bump_greeks 1400.8
+    2 monte_carlo 1746887.5
+    2 crank_nicolson 4563512.5
+    2 fit_svi_slice 1959937.5
+    2 butterfly_test 49815.8
+    2 calendar_test 246878.1
+    2 surface_price 181.4
+    2 price_and_greeks 69.9
+    2 implied_vol 307.1
+    3 monte_carlo 1696468.8
+    3 crank_nicolson 4561775.0
+    3 fit_svi_slice 2014912.5
+    3 butterfly_test 50035.2
+    3 calendar_test 243906.2
+    3 surface_price 182.7
+    3 price_and_greeks 75.0
+    3 implied_vol 308.5
+    3 bump_greeks 1293.9
+    4 crank_nicolson 4583200.0
+    4 fit_svi_slice 2383068.8
+    4 butterfly_test 49695.3
+    4 calendar_test 242538.3
+    4 surface_price 185.0
+    4 price_and_greeks 69.0
+    4 implied_vol 304.2
+    4 bump_greeks 1308.3
+    4 monte_carlo 1731862.5
+    5 fit_svi_slice 1989150.0
+    5 butterfly_test 49725.4
+    5 calendar_test 259607.8
+    5 surface_price 184.8
+    5 price_and_greeks 69.5
+    5 implied_vol 304.8
+    5 bump_greeks 1413.6
+    5 monte_carlo 1694500.0
+    5 crank_nicolson 4501225.0
+    6 butterfly_test 49755.7
+    6 calendar_test 246304.7
+    6 surface_price 184.0
+    6 price_and_greeks 69.6
+    6 implied_vol 315.0
+    6 bump_greeks 1293.1
+    6 monte_carlo 1687500.0
+    6 crank_nicolson 4624750.0
+    6 fit_svi_slice 2060575.0
+    7 calendar_test 244019.5
+    7 surface_price 183.1
+    7 price_and_greeks 72.4
+    7 implied_vol 306.6
+    7 bump_greeks 1301.7
+    7 monte_carlo 1686587.5
+    7 crank_nicolson 4518325.0
+    7 fit_svi_slice 1968762.5
+    7 butterfly_test 49749.2
+    8 surface_price 184.8
+    8 price_and_greeks 69.2
+    8 implied_vol 311.1
+    8 bump_greeks 1367.9
+    8 monte_carlo 1756050.0
+    8 crank_nicolson 4531825.0
+    8 fit_svi_slice 1986837.5
+    8 butterfly_test 49813.7
+    8 calendar_test 247599.2
+    9 price_and_greeks 71.5
+    9 implied_vol 306.8
+    9 bump_greeks 1289.9
+    9 monte_carlo 1686312.5
+    9 crank_nicolson 4517287.5
+    9 fit_svi_slice 2339350.0
+    9 butterfly_test 51416.0
+    9 calendar_test 247217.2
+    9 surface_price 181.3
+    10 implied_vol 340.5
+    10 bump_greeks 1305.0
+    10 monte_carlo 1687918.8
+    10 crank_nicolson 4512525.0
+    10 fit_svi_slice 1998193.8
+    10 butterfly_test 49714.3
+    10 calendar_test 241733.6
+    10 surface_price 182.1
+    10 price_and_greeks 69.9
+    11 bump_greeks 1320.4
+    11 monte_carlo 1691006.2
+    11 crank_nicolson 4628612.5
+    11 fit_svi_slice 2047425.0
+    11 butterfly_test 49932.6
+    11 calendar_test 245618.0
+    11 surface_price 196.6
+    11 price_and_greeks 69.3
+    11 implied_vol 311.7
+    12 monte_carlo 1684100.0
+    12 crank_nicolson 4620962.5
+    12 fit_svi_slice 1970256.2
+    12 butterfly_test 49628.3
+    12 calendar_test 243261.7
+    12 surface_price 181.2
+    12 price_and_greeks 69.4
+    12 implied_vol 317.6
+    12 bump_greeks 1340.2
+    13 crank_nicolson 4525600.0
+    13 fit_svi_slice 1976606.2
+    13 butterfly_test 50997.3
+    13 calendar_test 254895.3
+    13 surface_price 182.4
+    13 price_and_greeks 68.5
+    13 implied_vol 315.9
+    13 bump_greeks 1445.3
+    13 monte_carlo 1699350.0
+    14 fit_svi_slice 1970181.2
+    14 butterfly_test 49656.6
+    14 calendar_test 242114.1
+    14 surface_price 181.6
+    14 price_and_greeks 72.4
+    14 implied_vol 303.9
+    14 bump_greeks 1301.5
+    14 monte_carlo 1782450.0
+    14 crank_nicolson 4618037.5
+    15 butterfly_test 50212.9
+    15 calendar_test 245425.8
+    15 surface_price 181.9
+    15 price_and_greeks 69.8
+    15 implied_vol 303.1
+    15 bump_greeks 1327.6
+    15 monte_carlo 1687075.0
+    15 crank_nicolson 4509687.5
+    15 fit_svi_slice 1995812.5
+    16 calendar_test 249791.4
+    16 surface_price 182.0
+    16 price_and_greeks 68.1
+    16 implied_vol 331.9
+    16 bump_greeks 1307.2
+    16 monte_carlo 1683500.0
+    16 crank_nicolson 4515050.0
+    16 fit_svi_slice 1986356.2
+    16 butterfly_test 49732.0
+    17 surface_price 185.4
+    17 price_and_greeks 68.7
+    17 implied_vol 305.0
+    17 bump_greeks 1290.4
+    17 monte_carlo 1683200.0
+    17 crank_nicolson 4548362.5
+    17 fit_svi_slice 2075525.0
+    17 butterfly_test 50102.9
+    17 calendar_test 243418.8
+    18 price_and_greeks 73.1
+    18 implied_vol 310.3
+    18 bump_greeks 1299.8
+    18 monte_carlo 1691712.5
+    18 crank_nicolson 4522475.0
+    18 fit_svi_slice 1955100.0
+    18 butterfly_test 49726.6
+    18 calendar_test 240532.8
+    18 surface_price 183.4
+    19 implied_vol 305.9
+    19 bump_greeks 1318.0
+    19 monte_carlo 1791600.0
+    19 crank_nicolson 4519787.5
+    19 fit_svi_slice 1960625.0
+    19 butterfly_test 50462.7
+    19 calendar_test 248603.9
+    19 surface_price 181.8
+    19 price_and_greeks 68.3
+    20 bump_greeks 1294.3
+    20 monte_carlo 1705018.8
+    20 crank_nicolson 4493425.0
+    20 fit_svi_slice 2014000.0
+    20 butterfly_test 49811.5
+    20 calendar_test 241080.5
+    20 surface_price 182.4
+    20 price_and_greeks 69.7
+    20 implied_vol 309.1
+    21 monte_carlo 1682225.0
+    21 crank_nicolson 4538325.0
+    21 fit_svi_slice 2040037.5
+    21 butterfly_test 49968.4
+    21 calendar_test 241903.9
+    21 surface_price 182.0
+    21 price_and_greeks 68.6
+    21 implied_vol 307.2
+    21 bump_greeks 1294.9
+    22 crank_nicolson 4515250.0
+    22 fit_svi_slice 1972606.2
+    22 butterfly_test 49955.5
+    22 calendar_test 248339.1
+    22 surface_price 189.7
+    22 price_and_greeks 70.0
+    22 implied_vol 303.9
+    22 bump_greeks 1430.9
+    22 monte_carlo 1716162.5
+    23 fit_svi_slice 1965012.5
+    23 butterfly_test 49779.9
+    23 calendar_test 242254.7
+    23 surface_price 184.4
+    23 price_and_greeks 68.3
+    23 implied_vol 309.6
+    23 bump_greeks 1303.5
+    23 monte_carlo 1687650.0
+    23 crank_nicolson 4507087.5
+    24 butterfly_test 50180.3
+    24 calendar_test 253553.9
+    24 surface_price 181.6
+    24 price_and_greeks 68.4
+    24 implied_vol 313.4
+    24 bump_greeks 1297.8
+    24 monte_carlo 1704937.5
+    24 crank_nicolson 4506537.5
+    24 fit_svi_slice 1960931.2
 
     entry point               median      min round      max round
-    price_and_greeks         68.8 ns        68.1 ns        75.6 ns
-    implied_vol             304.3 ns       300.9 ns       329.8 ns
-    bump_greeks            1294.1 ns      1285.7 ns      1577.3 ns
-    monte_carlo         1687981.2 ns   1680343.8 ns   1706925.0 ns
-    crank_nicolson      4520612.5 ns   4476137.5 ns   4619312.5 ns
-    fit_svi_slice       1969300.0 ns   1948006.2 ns   2053193.8 ns
-    butterfly_test        49785.2 ns     49500.8 ns     50802.3 ns
-    calendar_test        242543.0 ns    239671.9 ns    267776.6 ns
-    surface_price           181.6 ns       180.3 ns       223.7 ns
+    price_and_greeks         69.4 ns        68.1 ns        75.0 ns
+    implied_vol             307.3 ns       303.1 ns       340.5 ns
+    bump_greeks            1303.5 ns      1289.9 ns      1445.3 ns
+    monte_carlo         1694500.0 ns   1682225.0 ns   1791600.0 ns
+    crank_nicolson      4525600.0 ns   4493425.0 ns   4939750.0 ns
+    fit_svi_slice       1986837.5 ns   1947906.2 ns   2383068.8 ns
+    butterfly_test        49815.8 ns     49628.3 ns     51416.0 ns
+    calendar_test        245425.8 ns    240532.8 ns    259607.8 ns
+    surface_price           182.4 ns       181.2 ns       204.6 ns
 
 7. Through the module, in Node
 ------------------------------
 
-  wasm/timing.mjs, run with the module built by wasm/build.sh at 1.2.0 (catching on, as it
-  ships), with nothing else running. Each figure the median of nine timed runs after one
-  untimed run, the range in brackets. Its whole output:
+  wasm/timing.mjs, run with the module wasm/build.sh built at da151f3 (catching on, as it
+  ships: touchstone.wasm sha256 48feefe0...4893e8, build.txt section 4), with nothing else
+  building or testing. Each figure the median of nine timed runs after one untimed run, the
+  range in brackets. Its whole output:
 
     Node v24.13.1; AMD Ryzen 7 3800X 8-Core Processor, 16 logical processors, 32 GB; module 1.2.0 at C:\Development\Projects\Touchstone\build-wasm\wasm\touchstone.mjs
     median of 9 runs after one untimed run; the range in brackets
 
-    priceAndGreeks(...).delta, 200,000 calls of one point        1919.166 ms  (1883.245 to 1950.255)      9.596 µs each
-    priceAndGreeksAt, one call of 200,000 points                   30.276 ms  (29.901 to 31.881)      0.151 µs each
-    priceAndGreeksAt, 781 calls of 256 points, each a slice        46.635 ms  (45.766 to 51.971)      0.233 µs each
+    priceAndGreeks(...).delta, 200,000 calls of one point        1994.171 ms  (1958.545 to 2043.022)      9.971 µs each
+    priceAndGreeksAt, one call of 200,000 points                   34.266 ms  (32.853 to 36.221)      0.171 µs each
+    priceAndGreeksAt, 781 calls of 256 points, each a slice        49.678 ms  (48.422 to 50.936)      0.248 µs each
 
-    structuredClone, a 256-value subarray of 200,704              689.728 ms  (679.326 to 734.282)    689.728 µs each
-    structuredClone, a 256-value Float64Array of its own            2.090 ms  (1.837 to 2.586)      2.090 µs each
-    structuredClone, the whole 200,704-value Float64Array          70.130 ms  (67.295 to 80.408)    701.301 µs each
-    structuredClone, the same values as a plain array              40.309 ms  (37.475 to 41.715)   4030.940 µs each
+    structuredClone, a 256-value subarray of 200,704              709.237 ms  (690.097 to 745.217)    709.237 µs each
+    structuredClone, a 256-value Float64Array of its own            2.246 ms  (1.962 to 3.476)      2.246 µs each
+    structuredClone, the whole 200,704-value Float64Array          71.155 ms  (69.172 to 80.591)    711.546 µs each
+    structuredClone, the same values as a plain array              40.278 ms  (39.125 to 46.898)   4027.780 µs each
 
-    D12: sviSlice at 401 k, and sviButterflyTest                    0.235 ms  (0.142 to 0.333)
-    D13: sviFit x4, sviSurfaceButterflyTest x4, sviCalendarTest     16.055 ms  (15.607 to 16.525)
+    D12: sviSlice at 401 k, and sviButterflyTest                    0.240 ms  (0.151 to 0.278)
+    D13: sviFit x4, sviSurfaceButterflyTest x4, sviCalendarTest     15.701 ms  (15.258 to 16.322)
 
   The two redraws, each as the calls a demo makes:
 
     D12   sviSlice of the module's fit of the one-year expiry at 401 values of k, -1 to 1
-          in steps of 0.005, and sviButterflyTest of it                      0.235 ms
+          in steps of 0.005, and sviButterflyTest of it                      0.240 ms
     D13   sviFit of each of the market's four expiries, sviSurfaceButterflyTest of the
-          surface at each slice's expiry, and sviCalendarTest of it         16.055 ms
+          surface at each slice's expiry, and sviCalendarTest of it         15.701 ms
 
-  The market's forwards and k are formed once, before the timed calls. The brief's limits,
-  16 ms for D12 and 200 ms for D13, on these medians: both are under. Two earlier runs the
-  same evening, on the module before its version was set to 1.2.0 and otherwise the same
-  build, gave D12 0.209 and 0.201 ms and D13 15.699 and 15.800 ms.
+  The market's forwards and k are formed once, before the timed calls. The limits, 16 ms for
+  D12 and 200 ms for D13, on these medians: both are under. The first taking, on the module
+  of 5177c3b, gave D12 0.235 ms and D13 16.055 ms.
