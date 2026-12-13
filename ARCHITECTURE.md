@@ -444,15 +444,15 @@ at least 20 ms. The table gives each of three processes' median round, lowest to
 
 | Entry point | Median of one call, three runs |
 | --- | --- |
-| `price_and_greeks` | 69.4 – 69.7 ns |
-| `implied_vol` | 307 – 312 ns |
-| `bump_greeks` | 1.30 – 1.32 µs |
+| `price_and_greeks` | 69.0 – 69.5 ns |
+| `implied_vol` | 306 – 308 ns |
+| `bump_greeks` | 1.30 – 1.31 µs |
 | `monte_carlo` | 1.69 – 1.72 ms |
-| `crank_nicolson` | 4.53 – 4.58 ms |
-| `fit_svi_slice` | 1.99 – 2.01 ms |
-| `butterfly_test` of a slice | 49.8 – 50.4 µs |
-| `calendar_test` of four slices | 245 – 251 µs |
-| `price` from a surface | 182 – 184 ns |
+| `crank_nicolson` | 4.54 – 4.55 ms |
+| `fit_svi_slice` | 1.97 – 2.00 ms |
+| `butterfly_test` of a slice | 49.8 – 50.1 µs |
+| `calendar_test` of four slices | 245 – 247 µs |
+| `price` from a surface | 183 – 185 ns |
 
 These are one machine's numbers on one date, with one compiler at one setting of its flags.
 They say nothing about another machine, compiler or flag, about the WebAssembly build, which
@@ -460,8 +460,9 @@ this section does not time (§9), or about inputs other than the one above. Noth
 measurement, and there is no fast path: the library timed is the library released. Nine of
 its ten object files are byte for byte those built at the same flags from `main` at
 `11ae702`, where 1.2.0's work began; the tenth, `svi_surface.cpp`'s, differs where a
-refusal's message is written, which no timed call reaches, and in where the compiler placed
-the code and the stack slots around it. The raw output, the machine and the method
+refusal's message is written, which no timed call reaches, and in `calendar_test`, which is
+timed: the same instructions, with three doubles in each other's stack slots. The raw
+output, the machine and the method
 are in `docs/evidence/T9/timing.txt`; the first measurement, of the first five, is in
 `docs/evidence/T5/timing.txt`.
 
@@ -505,11 +506,14 @@ are in `docs/evidence/T9/timing.txt`; the first measurement, of the first five, 
 - **A number goes into a message without a stream.** The surface's refusals write their
   expiries as C's `%.17g`. A `std::ostringstream` did it, and brought iostreams and locales
   into everything that links the library: with it the shipped module was 420,974 bytes, and
-  it is 304,215 without, against 214,865 before the module carried the surface.
-  `std::snprintf`, which `std::to_string` already links, writes the same text, and the
-  known-answers file's thirteen refusals hold it natively and through the module;
-  `std::to_chars` would have left the module at 410,923. The decimal point is now the C
-  locale's, as it is in `std::to_string`'s text, rather than the C++ global locale's.
+  it is 304,241 without, against 214,865 before the module carried the surface.
+  `std::snprintf`, which `std::to_string` already links, writes the same text in a program
+  that changes neither the C locale nor the C++ global locale, as the library changes
+  neither: the known-answers file's refusals hold it natively and through the module.
+  `std::to_chars` would have left the module at 410,923. The text no longer follows the C++
+  global locale, its decimal point or its digit grouping; its decimal point is the C
+  locale's, as in `std::to_string`'s text. `snprintf` measures the text before writing it,
+  since C does not limit a locale's decimal point to one byte.
 - **The grid's half-width defaults to 6 total volatilities.** `pde.hpp` estimates the
   boundary's contribution there as `exp(−α²/2)`, about 1.5e-8; `tests/test_pde.cpp` widens
   the domain at a fixed step on one row and finds the price moves by at most 1.3e-8 for any
