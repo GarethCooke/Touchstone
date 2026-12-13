@@ -1,8 +1,8 @@
 {
   "schema": "touchstone/golden/svi-known-answers@1",
-  "references": "Known answers for the SVI butterfly scan, the calendar scan and the surface's join between expiries, each from a transcription into Python with scipy's brentq of the equations the library implements (Gatheral and Jacquier's 2.1 and 3.1, the scan, and the join in total variance), independent of this library. Each butterfly scan's wing slopes are b (1 - rho) and b (1 + rho) of its slices, and g and the density at each point of the join are equation 2.1 and g exp(-d_-^2 / 2) / sqrt(2 pi w) at that point's total variance, slope and curvature, formed at fifty digits. Reference values, not the output of the code under test, except where a pair's tolerance says it is held to a coarser figure. The native tests in tests/test_svi.cpp and the module's smoke test in wasm/smoke.test.mjs both read them from here. The two fit refusals are cases, not answers: quotes the fit refuses and the words of its refusal.",
+  "references": "Known answers for the SVI butterfly scan, the calendar scan and the surface's join between expiries, each from a transcription into Python with scipy's brentq of the equations the library implements (Gatheral and Jacquier's 2.1 and 3.1, the scan, and the join in total variance), independent of this library. Each butterfly scan's wing slopes are b (1 - rho) and b (1 + rho) of its slices, and g and the density at each point of the join are equation 2.1 and g exp(-d_-^2 / 2) / sqrt(2 pi w) at that point's total variance, slope and curvature, formed at fifty digits. Reference values, not the output of the code under test, except where a pair's tolerance says it is held to a coarser figure. The native tests in tests/test_svi.cpp and the module's smoke test in wasm/smoke.test.mjs both read them from here. The two fit refusals are cases, not answers: quotes the fit refuses and the words of its refusal. So are the surface's refusals under refusal_numbers: surfaces and expiries the surface refuses, and the whole text of each refusal, each number in it written as C's %.17g writes it, here by Python's own formatting and not by the library.",
   "conventions": "A slice is written a, b, rho, m, sigma and expiry_years, or by the label of a slice of golden/svi_slice.json, at its own expiry_days / 365 unless expiry_years is given. The surface marked fitted is the four expiries of the market in golden/heston_quotes_quantlib_2026-12-10.json, each fitted at the default settings, as golden/svi_fit.json fits them. Expiries in days are over 365. Verdicts are written as the module names them. Every scan here is at the default settings.",
-  "tolerance_rule": "scaled error, as golden/SCHEMA.md defines it: absolute below 1 and relative above. Each stretch's ends, each least value and each wing slope to known_answer_tolerance, unless a pair states its own; where each least value was found, to location_tolerance, absolute; whether an end is the range's, whether a wing is too steep, and the verdict, exactly. The join's six numbers at each point to join.tolerance.",
+  "tolerance_rule": "scaled error, as golden/SCHEMA.md defines it: absolute below 1 and relative above. Each stretch's ends, each least value and each wing slope to known_answer_tolerance, unless a pair states its own; where each least value was found, to location_tolerance, absolute; whether an end is the range's, whether a wing is too steep, and the verdict, exactly. The join's six numbers at each point to join.tolerance. Each refusal's text, character for character.",
   "known_answer_tolerance": 1e-09,
   "location_tolerance": 1e-12,
   "butterfly_scans": [
@@ -740,5 +740,192 @@
       ],
       "message": "the best fit is not a valid slice: svi: the least total variance a + b sigma sqrt(1 - rho^2) must be above zero"
     }
+  },
+  "refusal_numbers": {
+    "outside": [
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.3
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.3333333333333333
+          }
+        ],
+        "expiry_years": 0.1,
+        "message": "svi surface: expiry_years 0.10000000000000001 is outside the surface, whose expiries run from 0.29999999999999999 to 0.33333333333333331"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1e-05
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1e+20
+          }
+        ],
+        "expiry_years": 1e+21,
+        "message": "svi surface: expiry_years 1e+21 is outside the surface, whose expiries run from 1.0000000000000001e-05 to 1e+20"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.5
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1e+16
+          }
+        ],
+        "expiry_years": 1e+17,
+        "message": "svi surface: expiry_years 1e+17 is outside the surface, whose expiries run from 0.5 to 10000000000000000"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.0001
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.75
+          }
+        ],
+        "expiry_years": 9e-05,
+        "message": "svi surface: expiry_years 9.0000000000000006e-05 is outside the surface, whose expiries run from 0.0001 to 0.75"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.5
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.0
+          }
+        ],
+        "expiry_years": -0.1,
+        "message": "svi surface: expiry_years -0.10000000000000001 is outside the surface, whose expiries run from 0.5 to 1"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 2.2250738585072014e-308
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.7976931348623157e+308
+          }
+        ],
+        "expiry_years": -5e-324,
+        "message": "svi surface: expiry_years -4.9406564584124654e-324 is outside the surface, whose expiries run from 2.2250738585072014e-308 to 1.7976931348623157e+308"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 5e-324
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.75
+          }
+        ],
+        "expiry_years": -1.7976931348623157e+308,
+        "message": "svi surface: expiry_years -1.7976931348623157e+308 is outside the surface, whose expiries run from 4.9406564584124654e-324 to 0.75"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.5
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.0
+          }
+        ],
+        "expiry_years": -0.0,
+        "message": "svi surface: expiry_years -0 is outside the surface, whose expiries run from 0.5 to 1"
+      }
+    ],
+    "not_ascending": [
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.30000000000000004
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.1
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 1's, 0.10000000000000001, is not above slice 0's, 0.30000000000000004"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1e-05
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 2.5e-07
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 1's, 2.4999999999999999e-07, is not above slice 0's, 1.0000000000000001e-05"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.7976931348623157e+308
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 5e-324
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 1's, 4.9406564584124654e-324, is not above slice 0's, 1.7976931348623157e+308"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 5e-324
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 5e-324
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 1's, 4.9406564584124654e-324, is not above slice 0's, 4.9406564584124654e-324"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.5
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.0
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.6666666666666666
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 2's, 0.66666666666666663, is not above slice 1's, 1"
+      }
+    ]
   }
 }

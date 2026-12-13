@@ -2559,6 +2559,16 @@ SviSlice read_known_slice(const nlohmann::json& j)
                     j.at("sigma").get<double>(), j.at("expiry_years").get<double>()};
 }
 
+/// A surface as the known-answers file writes it: its `slices`, in order.
+SviSurface read_known_surface(const nlohmann::json& j)
+{
+    SviSurface surface;
+    for (const auto& slice : j.at("slices")) {
+        surface.slices.push_back(read_known_slice(slice));
+    }
+    return surface;
+}
+
 /// The surfaces the calendar test is held on, from the known-answers file: the
 /// two that pass, and five pairs built to pass or to fail one way each. Eleven
 /// neighbouring pairs in all.
@@ -2568,13 +2578,7 @@ const std::vector<Surface>& calendar_surfaces()
         std::vector<Surface> read;
         for (const auto& j : known_answers().at("surfaces")) {
             Surface s{j.at("label").get<std::string>(), {}};
-            if (j.value("fitted", false)) {
-                s.surface = fitted_surface();
-            } else {
-                for (const auto& slice : j.at("slices")) {
-                    s.surface.slices.push_back(read_known_slice(slice));
-                }
-            }
+            s.surface = j.value("fitted", false) ? fitted_surface() : read_known_surface(j);
             read.push_back(std::move(s));
         }
         return read;
@@ -3477,6 +3481,30 @@ TEST_SUITE("svi-surface-limits")
             CHECK_THROWS_WITH_AS(touchstone::butterfly(surface, std::nan(""), t),
                                  doctest::Contains("svi: k must be finite"), std::invalid_argument);
         }
+    }
+
+    TEST_CASE("the numbers in the surface's refusals, to their whole text")
+    {
+        // Values at which formats differ: seventeen digits, an exponent either
+        // way, the sign of a negative and of a negative zero. The text expected
+        // is the file's, so the module is held to the same.
+        const nlohmann::json& cases = known_answers().at("refusal_numbers");
+        const auto refused = [](const auto& call, const nlohmann::json& j) {
+            const std::string message = j.at("message").get<std::string>();
+            CHECK_THROWS_WITH_AS(call(read_known_surface(j)), message.c_str(),
+                                 std::invalid_argument);
+        };
+        for (const auto& j : cases.at("outside")) {
+            const double t = j.at("expiry_years").get<double>();
+            refused(
+                [t](const SviSurface& surface) { return touchstone::total_variance(surface, 0.0, t); },
+                j);
+        }
+        for (const auto& j : cases.at("not_ascending")) {
+            refused([](const SviSurface& surface) { touchstone::require_valid(surface); }, j);
+        }
+        MESSAGE("the surface's refusals: " << cases.at("outside").size() + cases.at("not_ascending").size()
+                                           << " texts held whole");
     }
 
     TEST_CASE("where the join meets an infinity or underflows, and where its weight rounds to zero")

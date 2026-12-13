@@ -412,11 +412,14 @@ let marketFitsMemo
 const marketFits = () => (marketFitsMemo ??= marketExpiries.map((e) => touchstone.sviFit(e.ks, e.vols, e.expiryYears)))
 const fittedSurface = () => ({ slices: marketFits().map((found) => found.slice) })
 
+/** A surface as the known-answers file writes it: its `slices`, in order. */
+const surfaceOf = (j) => ({ slices: j.slices.map(knownSlice) })
+
 /** A surface of the known-answers file by its label. */
 const knownSurface = (label) => {
   const j = sviKnown.surfaces.find((surface) => surface.label === label)
   assert.ok(j, `the known-answers file has a surface '${label}'`)
-  return j.fitted ? fittedSurface() : { slices: j.slices.map(knownSlice) }
+  return j.fitted ? fittedSurface() : surfaceOf(j)
 }
 
 /**
@@ -688,6 +691,21 @@ test('the volatility surface\'s refusals: an input as a RangeError, a shape as a
   // A market's volatility is not read where the volatility is the surface's or does not matter.
   assert.equal(touchstone.forward({ ...sviQuoted, vol: 'none' }, 1), touchstone.forward(sviQuoted, 1))
   assert.equal(touchstone.priceFromSurface(base, { ...sviQuoted, vol: NaN }, surface), touchstone.priceFromSurface(base, sviQuoted, surface))
+})
+
+test('the numbers in the surface\'s refusals, to their whole text', () => {
+  // The module formats a number with another C library than a native build;
+  // the text expected is the file's, which the native suite holds too.
+  const { outside, not_ascending: notAscending } = sviKnown.refusal_numbers
+  const refusedWith = (call, message) => {
+    let thrown
+    try { call() } catch (error) { thrown = error }
+    assert.ok(thrown instanceof RangeError, `${message}: ${thrown}`)
+    assert.equal(thrown.message, message)
+  }
+  for (const j of outside) refusedWith(() => touchstone.sviSurface(surfaceOf(j), [0], j.expiry_years), j.message)
+  for (const j of notAscending) refusedWith(() => touchstone.sviCalendarTest(surfaceOf(j)), j.message)
+  console.log(`# the surface's refusals: ${outside.length + notAscending.length} texts, each whole`)
 })
 
 // --- An array argument costs its own length -----------------------------------
