@@ -459,7 +459,7 @@ One fresh session per topic. Exit for each: the owner's worked result in the ses
 evidence; experiment script and JSON committed to `touchstone/experiments/`. The page is
 drafted afterwards by a Fable drafting session (I2). No tollgate — the session is the review.
 
-- ☐ S12 · 4.2 SVI
+- ☑ S12 · 4.2 SVI — evidence: `docs/evidence/S12/summary.md`
 - ☐ S13 · 4.4 No free butterflies
 - ☐ S14 · 4.5 Across expiries
 
