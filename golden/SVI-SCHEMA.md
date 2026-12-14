@@ -1,14 +1,17 @@
-# `svi_slice.json`, the generated market and `svi_fit.json` — schema, and what each file says
+# `svi_slice.json`, the generated market, `svi_fit.json` and `svi_fit_touchstone.json` — schema, and what each file says
 
-Three files for the volatility surface, each generated here from QuantLib-Python and each read
-by Touchstone's C++ tests. QuantLib is the oracle and never a dependency (`CONSTITUTION.md`
-I4).
+Four files for the volatility surface, each read by Touchstone's C++ tests. The first three are
+generated here from QuantLib-Python: QuantLib is the oracle and never a dependency
+(`CONSTITUTION.md` I4). The fourth is not an oracle's: it is the library's own fit of the
+generated market, recorded as one build returned it, so that every other build and the
+WebAssembly module can be held to the native library.
 
 | File | Schema id | Generator | Verifier | Read by |
 |---|---|---|---|---|
 | `svi_slice.json` | `touchstone/golden/svi_slice@1` | [`generate_svi_slice.py`](generate_svi_slice.py) | [`verify_svi_slice.py`](verify_svi_slice.py) | `tests/test_svi.cpp` |
 | `heston_quotes_quantlib_2026-12-10.json` | `touchstone/golden/heston_quotes@1` | [`generate_heston_quotes.py`](generate_heston_quotes.py) | [`verify_heston_quotes.py`](verify_heston_quotes.py) | `tests/test_svi.cpp`, for its market and its forwards, and in its suite `svi-fit` for its quotes |
 | `svi_fit.json` | `touchstone/golden/svi_fit@1` | [`generate_svi_fit.py`](generate_svi_fit.py) | [`verify_svi_fit.py`](verify_svi_fit.py) | `tests/test_svi.cpp`, suite `svi-fit` |
+| `svi_fit_touchstone.json` | `touchstone/golden/svi_fit_touchstone@1` | the test executable, `touchstone_tests --write-fit-record=<path>`, in CI's gcc job | [`verify_svi_fit_touchstone.py`](verify_svi_fit_touchstone.py) | `tests/test_svi.cpp`, suite `svi-fit` |
 
 A change to the meaning of any field, or to its units, is a new schema id — not an edit to
 this one. Every file is written one row a line, as `bs_vanilla.json` is, so that `git diff`
@@ -407,6 +410,112 @@ volatilities moved by up to 1.8 × 10⁻⁸ on Linux and by 2.5 × 10⁻⁸ to 3
 starts tried); on another platform expect differences of that order, not of a last bit, well
 inside `fitted_vol`. The committed bytes are Linux's, as for the other files.
 
+## `svi_fit_touchstone.json` — the record of the library's own fit
+
+### What it is
+
+**The library's own answer, not an oracle's.** For each expiry of the generated market, in
+the market file's order, the library's `fit_svi_slice` fits that expiry's quotes at
+`SviFitSettings{}`, its defaults. The file records the five numbers it found, its report's
+`max_error` and `rms_error`, the limits it sits on, and its fitted volatility at each quote with
+the strike and `k` it was read at. It also records the volatility of the surface those four
+slices join into, at 136, 273 and 547 days and `k` of −0.3, 0 and 0.25: nine points between
+expiries. Nothing in it is checked against QuantLib to its own tolerance, and a fault the
+library shares with every build of itself would be in the file too. What it holds a build to is
+the native library as one build returned it.
+
+**Why a record is needed at all.** The WebAssembly module and the native library are the same
+source compiled twice, and the claim is that they agree. The fit is a search's stopping point,
+so the two can only be compared at a tolerance, and QuantLib's fit, the one oracle, is within
+1e-4 of the library's: too far to show that two builds of the same library agree. Two native
+builds, gcc 13.3 on Linux and gcc 15.2 on Windows, were measured 9.7e-11 apart in fitted
+volatility on this market, and 1.4e-8 apart in the five numbers, which is why the five numbers
+are reported and not held. The module cannot run the native build, so it is held to a committed record of what the native build returns,
+at 1e-8, and so is every native build.
+
+### How it is written
+
+```
+touchstone_tests --write-fit-record=<path>
+```
+
+The test executable, asked this way, fits the market, writes the file, and runs no test; an
+ordinary run never writes it. The JSON reader and writer stay in the test executable, where
+`CONSTITUTION.md` I19 keeps them. CI's gcc job on Linux does this on every push and uploads what
+it wrote as an artifact named `svi-fit-touchstone`. The committed bytes are those, as the
+Linux bytes of the other files are; the file names the compiler and the platform that wrote
+it. **No build is required to write the same bytes.** I6 asks for agreement to a stated
+tolerance, never to the bit, and a fit differs between builds in its late digits.
+
+### Document structure
+
+```
+{
+  "schema", "writer", "documentation",
+  "market":       the market file's name,
+  "answer":       what the file is the answer of,
+  "compiler", "platform":  what wrote it,
+  "conventions":  { one line per field, stating its units },
+  "tolerances":   { fitted_vol, quoted_vol, repriced, note },
+  "fields":       { slices: [ ... ], fits: [ ... ], between: [ ... ] },
+  "counts":       { slices, fits, between },
+  "slices":       [ 4 rows: one an expiry ],
+  "fits":         [ 81 rows: one a quote, in the market file's order ],
+  "between":      [ 9 rows: three expiries between the market's, at three k each ]
+}
+```
+
+### Fields
+
+`slices`, one row an expiry:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `expiry_days` | int | Days to expiry. |
+| `expiry_years` | float | `T`, exactly `expiry_days / 365`. |
+| `a`, `b`, `rho`, `m`, `sigma` | float | The fitted slice. |
+| `max_error` | float | The fit's report: the largest `|fitted vol − quoted vol|` over the expiry's quotes. |
+| `rms_error` | float | The fit's report: `sqrt(sum of squared volatility errors / n)` over the expiry's `n` quotes. QuantLib's divides by `n − 1`. |
+| `on_limit` | object | The fit's report: for each of `rho`, `left_wing`, `right_wing`, `sigma`, `a_floor`, `a_ceiling` and `flat`, whether the slice sits on that limit. |
+
+`fits`, one row a quote:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `expiry_days` | int | Days to expiry. |
+| `strike` | float | `K`, as the market file has it. |
+| `k` | float | `ln(K/F)`, by `log_strike_over_forward`, at the market file's forward. |
+| `vol` | float | The fitted slice's volatility at `k`: Black volatility, annualised, as a decimal. |
+
+`between`, one row a point of the joined surface:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `expiry_days` | int | Days to expiry, between two of the market's. |
+| `expiry_years` | float | `T`, exactly `expiry_days / 365`. |
+| `k` | float | `ln(K/F)`, with `F` the forward at `T`. |
+| `vol` | float | The surface's volatility at `k` and `T`. |
+
+Every double is written in the fewest digits that read back as the same double.
+
+### Tolerance
+
+| Name | Value | Compared as |
+|---|---|---|
+| `fitted_vol` | 10⁻⁸ | A build's fitted volatility, at each quote and between expiries, against this file's `vol`, as an absolute difference in volatility. |
+| `quoted_vol` | 0.001 | A build's fitted volatility at each quote against the market file's quoted `vol`, as an absolute difference in volatility. |
+| `repriced` | 0.02 | Each quote's price from the fitted surface against the market file's `price`, on a spot of 100. |
+
+The tests hold every native build to `fitted_vol`, and the smoke test holds the WebAssembly
+module. How far a build's five numbers are from the file's is printed and not held: the fit
+minimises error in volatility, and two builds 9.7e-11 apart in volatility were 1.4e-8 apart
+in the five numbers, the most in `rho` at 182 days.
+
+`quoted_vol` and `repriced` are the tolerances `tests/test_svi.cpp` holds every native fit to,
+against the market itself rather than against this file. The test executable writes them here
+from its own constants so that the smoke test reads them and does not state them a second
+time.
+
 ## Regenerating and verifying
 
 ```bash
@@ -417,6 +526,9 @@ uv run golden/generate_heston_quotes.py    # rewrites heston_quotes_quantlib_202
 uv run golden/verify_heston_quotes.py      # independent check, exit 0 on pass
 uv run golden/generate_svi_fit.py          # rewrites svi_fit.json, from the committed market
 uv run golden/verify_svi_fit.py            # independent check, exit 0 on pass
+build/tests/touchstone_tests --write-fit-record=golden/svi_fit_touchstone.json
+                                           # rewrites the record, as this build returns it
+uv run golden/verify_svi_fit_touchstone.py # independent check, exit 0 on pass
 ```
 
 Same QuantLib version on the same machine, same bytes: each generator has been run twice and
@@ -446,6 +558,15 @@ slice inside QuantLib's own domain (`checkSviParameters`), and that neither of Q
 acted on a row, by the same checks as `verify_svi_slice.py`, shared in `verifier_common.py`. And
 it holds the structure: the schema id, the counts, every row's field set, every number finite.
 
+`verify_svi_fit_touchstone.py` holds the record through the checks `verify_svi_fit.py` makes
+of QuantLib's fit, imported from it, with the library's root-mean-square, over `n`, in
+QuantLib's place: the rows against the market's quotes, every volatility re-derived from its
+slice, the errors re-formed, every `max_error` below 0.001, the structure. To those it adds
+three: each `k` is `ln(strike / forward)` within 10⁻¹⁵; each fitted volatility is within
+`svi_fit.json`'s `fitted_vol` of QuantLib's at the same quote; and each row of `between` is
+re-derived from the two recorded slices either side of its expiry, by the join, within
+10⁻¹³ of `max(|vol|, 1)`.
+
 No verifier imports QuantLib.
 
 ### The committed bytes are Linux's
@@ -468,3 +589,4 @@ commit them.
 | T7 — the slice | `svi_slice.json` | The library's slice volatilities, to 10⁻¹². |
 | T8 — the fit and the surface | the market | Fitting slices to the quotes, and repricing them. |
 | T8 — the fit and the surface | `svi_fit.json` | The library's fitted volatilities, to 10⁻⁴ of QuantLib's. |
+| T9 — bound and released | `svi_fit_touchstone.json` | Every native build's fitted volatilities, to 10⁻⁸ of the record's. |

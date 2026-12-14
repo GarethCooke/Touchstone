@@ -1,0 +1,156 @@
+# T9 · diff
+
+git diff --stat 11ae702 78be53e: from the commit m/T9 branched from, main at 11ae702, to the
+last commit before this pack's own, which adds docs/briefs/T9-module-size.md and changes only
+files under docs/evidence/T9/. Under include/ and src/ only src/svi_surface.cpp changes, in
+number() and its #include lines: git diff 11ae702 78be53e -- include src is that file's diff
+alone.
+
+ .github/workflows/ci.yml            |  23 ++
+ ARCHITECTURE.md                     | 140 ++++++---
+ CMakeLists.txt                      |   2 +-
+ README.md                           |  41 ++-
+ bench/timing.cpp                    |  43 ++-
+ docs/briefs/T9-binding.md           | 443 ++++++++++++++++++++++++++
+ docs/evidence/T5/claims.md          |   8 +-
+ docs/evidence/T8/claims.md          |   8 +-
+ docs/evidence/T9/build.txt          | 149 +++++++++
+ docs/evidence/T9/claims.md          | 117 +++++++
+ docs/evidence/T9/diff.txt           | 101 ++++++
+ docs/evidence/T9/review.md          | 167 ++++++++++
+ docs/evidence/T9/summary.md         | 188 +++++++++++
+ docs/evidence/T9/tests.txt          | 353 +++++++++++++++++++++
+ docs/evidence/T9/timing.txt         | 954 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ golden/README.md                    |  17 +-
+ golden/SVI-SCHEMA.md                | 130 +++++++-
+ golden/svi-known-answers.json       | 931 ++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ golden/svi_fit_touchstone.json      | 154 +++++++++
+ golden/verify_svi_fit.py            |  26 +-
+ golden/verify_svi_fit_touchstone.py | 147 +++++++++
+ src/svi_surface.cpp                 |  28 +-
+ tests/CMakeLists.txt                |   4 +-
+ tests/doctest_main.cpp              |  34 +-
+ tests/json_file.cpp                 |  53 ++++
+ tests/json_file.hpp                 |   7 +
+ tests/svi_fit_record.hpp            |  17 +
+ tests/test_american.cpp             |  47 +--
+ tests/test_bump_greeks.cpp          |   8 +-
+ tests/test_implied_vol.cpp          |  22 +-
+ tests/test_paths.cpp                |   8 +-
+ tests/test_pde.cpp                  |  17 +-
+ tests/test_rng.cpp                  |  21 +-
+ tests/test_svi.cpp                  | 736 ++++++++++++++++++++++++++++++++-----------
+ tests/test_tridiagonal.cpp          |   8 +-
+ wasm/binding.cpp                    | 479 ++++++++++++++++++++++++++--
+ wasm/smoke.test.mjs                 | 413 +++++++++++++++++++++++-
+ wasm/timing.mjs                     |  38 ++-
+ 38 files changed, 5730 insertions(+), 352 deletions(-)
+
+By commit:
+
+c735035 Tests: each message formats its own figures
+   docs/evidence/T5/claims.md |  8 ++++----
+   docs/evidence/T8/claims.md |  8 ++++----
+   tests/test_american.cpp    | 47 ++++++++++++++++++++++++-----------------------
+   tests/test_bump_greeks.cpp |  8 +++++---
+   tests/test_implied_vol.cpp | 22 ++++++++++++----------
+   tests/test_paths.cpp       |  8 +++++---
+   tests/test_pde.cpp         | 17 ++++++++++-------
+   tests/test_rng.cpp         | 21 +++++++++++++--------
+   tests/test_tridiagonal.cpp |  8 +++++---
+   9 files changed, 82 insertions(+), 65 deletions(-)
+
+5ba81a7 SVI fit: a record of the library's own fit of the generated market
+   .github/workflows/ci.yml            |  23 +++
+   docs/briefs/T9-binding.md           | 443 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+   golden/README.md                    |   8 +-
+   golden/SVI-SCHEMA.md                | 122 +++++++++++++++-
+   golden/svi_fit_touchstone.json      | 152 +++++++++++++++++++
+   golden/verify_svi_fit.py            |  26 +++-
+   golden/verify_svi_fit_touchstone.py | 147 +++++++++++++++++++
+   tests/CMakeLists.txt                |   3 +-
+   tests/doctest_main.cpp              |  34 ++++-
+   tests/json_file.cpp                 |  53 +++++++
+   tests/json_file.hpp                 |   7 +
+   tests/svi_fit_record.hpp            |  17 +++
+   tests/test_svi.cpp                  | 231 +++++++++++++++++++++++++++++
+   13 files changed, 1252 insertions(+), 14 deletions(-)
+
+b61bc0a WebAssembly: the volatility surface, bound
+   golden/README.md               |  15 +-
+   golden/SVI-SCHEMA.md           |  18 +-
+   golden/svi-known-answers.json  | 658 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+   golden/svi_fit_touchstone.json |   4 +-
+   tests/CMakeLists.txt           |   3 +-
+   tests/test_svi.cpp             | 450 ++++++++++++++++++++++++------------------
+   wasm/binding.cpp               | 479 +++++++++++++++++++++++++++++++++++++++++---
+   wasm/smoke.test.mjs            | 368 +++++++++++++++++++++++++++++++++-
+   8 files changed, 1759 insertions(+), 236 deletions(-)
+
+14696dc Timings: the surface's entry points, natively and through the module
+   bench/timing.cpp | 43 ++++++++++++++++++++++++++++++++++++++++---
+   wasm/timing.mjs  | 38 +++++++++++++++++++++++++++++++++++++-
+   2 files changed, 77 insertions(+), 4 deletions(-)
+
+695072c Touchstone 1.2.0: the volatility surface, in the library and the module
+   ARCHITECTURE.md            | 120 +++++++++++++++++++++++++++++++++++++++++++++++------------------
+   CMakeLists.txt             |   2 +-
+   README.md                  |  41 +++++++++++++++-------
+   docs/evidence/T9/claims.md |  97 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+   4 files changed, 213 insertions(+), 47 deletions(-)
+
+50ba9cb Tests: the record's tolerances held, and g, the density, the wing slopes and the fit's report checked through the module
+   golden/README.md              |   2 +-
+   golden/svi-known-answers.json | 108 +++++++++++++++++++++++++++++++++++++++++++++++++++++++-------
+   tests/test_svi.cpp            |  67 +++++++++++++++++++++++++++++++++-----
+   wasm/smoke.test.mjs           |  29 ++++++++++++++++-
+   4 files changed, 185 insertions(+), 21 deletions(-)
+
+5177c3b T9: the evidence pack
+   docs/evidence/T9/build.txt  | 149 +++++++++++
+   docs/evidence/T9/claims.md  |  12 +-
+   docs/evidence/T9/diff.txt   | 101 +++++++
+   docs/evidence/T9/review.md  | 167 ++++++++++++
+   docs/evidence/T9/summary.md | 188 +++++++++++++
+   docs/evidence/T9/tests.txt  | 353 +++++++++++++++++++++++++
+   docs/evidence/T9/timing.txt | 919 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+   7 files changed, 1883 insertions(+), 6 deletions(-)
+
+8a7e67a Tests: the numbers in the surface's refusals, held to their whole text
+   golden/README.md              |   2 +-
+   golden/svi-known-answers.json | 191 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+   tests/test_svi.cpp            |  42 +++++++++++---
+   wasm/smoke.test.mjs           |  20 ++++++-
+   4 files changed, 244 insertions(+), 11 deletions(-)
+
+da151f3 Surface: a refusal's number written without a stream
+   src/svi_surface.cpp | 27 +++++++++++++++++++++------
+   1 file changed, 21 insertions(+), 6 deletions(-)
+
+9b8bb6c Timings: taken again on the library as released
+   docs/evidence/T9/timing.txt | 1558 ++++++++++++++++++++++++++++++++-------------------------------
+   1 file changed, 797 insertions(+), 761 deletions(-)
+
+db33d5c Documents: the module's size, and the timings as retaken
+   ARCHITECTURE.md            | 40 ++++++++++++++++++++++++++--------------
+   docs/evidence/T9/claims.md | 19 +++++++++++++++++++
+   2 files changed, 45 insertions(+), 14 deletions(-)
+
+04a50de Tests: the smoke test's refusals checked by one helper, in part or whole
+   wasm/smoke.test.mjs | 22 +++++++++++-----------
+   1 file changed, 11 insertions(+), 11 deletions(-)
+
+1803ba7 Surface: a refusal's number measured before it is written
+   src/svi_surface.cpp | 21 +++++++++++----------
+   1 file changed, 11 insertions(+), 10 deletions(-)
+
+78be53e Timings and documents: taken again on the library as closed
+   ARCHITECTURE.md             |   34 +-
+   docs/evidence/T9/claims.md  |   17 +-
+   docs/evidence/T9/timing.txt | 1529 +++++++++++++++++++++++++++++++--------------------------------
+   golden/README.md            |    2 +-
+   4 files changed, 793 insertions(+), 789 deletions(-)
+
+git diff 11ae702 78be53e -- include src --stat:
+  src/svi_surface.cpp | 28 ++++++++++++++++++++++------
+  1 file changed, 22 insertions(+), 6 deletions(-)

@@ -13,30 +13,43 @@
 // Carlo, the grid with its whole solution surface, and bump-and-revalue Greeks
 // over any of the three pricers; the payoff, N(x) and the normal density; a
 // sample of paths stepped from normals the caller supplies; the closed form at
-// many points in one call; and the Newton-then-Brent implied-volatility solver
-// beside the safeguarded one. The demos need these and the site cannot add them
-// itself.
+// many points in one call; the Newton-then-Brent implied-volatility solver
+// beside the safeguarded one; and the volatility surface: the forward and `k`, a
+// slice's total variance, slope, curvature, volatility, `g` and density at many
+// `k` and its butterfly test, the fit of one expiry's quotes to a slice, a
+// surface's same six numbers at one expiry with its butterfly and calendar tests,
+// and a vanilla priced from a surface. The demos need these and the site cannot
+// add them itself.
 //
 // ## Arrays
 //
 // An array argument is a `Float64Array` or a plain array of numbers, copied into
-// the module in one crossing; an array result is a `Float64Array` copy. A loop
-// over many points or many paths is a library function, called once, so that a
-// demo's redraw crosses the boundary a few times rather than once a point.
+// the module in one crossing; an array result is a `Float64Array` copy. Over many
+// points, the loop is a library function called once where the library has one —
+// the closed form at many points, a sample of paths — and otherwise it is this
+// file's, calling the library's one-point function at each point: `k` at each
+// strike, and the six numbers of a smile at each `k`. Either way a demo's redraw
+// crosses the boundary a few times rather than once a point, and every number
+// in the arrays is one the library computed.
 //
 // ## Errors
 //
-// The library refuses an input by throwing `std::invalid_argument`, and nothing
-// may be thrown out of the module: an exception of either language that unwinds
+// The library refuses an input by throwing `std::invalid_argument`, and refuses
+// to return a result it will not stand behind — a fit whose search ran out of
+// evaluations, or whose best answer is not a slice it can return; a scan whose
+// root search ran out of steps — by throwing `std::runtime_error`. Nothing may
+// be thrown out of the module: an exception of either language that unwinds
 // WebAssembly frames leaves the module's stack pointer where those frames had
 // moved it, and enough refusals in a row exhaust the stack. So every bound
 // function catches every C++ exception inside the module and *returns* a
 // JavaScript error in its place — a `RangeError` for an input the library
 // rejects, which is what the tutorial's TypeScript threw for the same inputs; a
 // `TypeError` for an argument of the wrong shape, which the library never sees;
-// a plain `Error` for anything else — and `errors.post.js` throws it once the
-// call has returned. The functions are registered under `raw_` names and that
-// file puts the throwing ones in their place.
+// a plain `Error` for a result the library will not return, or anything else —
+// and `errors.post.js` throws it once the call has returned. A caller can so
+// tell "this input was refused" from "the library would not return this". The
+// functions are registered under `raw_` names and that file puts the throwing
+// ones in their place.
 
 #include <touchstone/black_scholes.hpp>
 #include <touchstone/bump_greeks.hpp>
@@ -47,6 +60,9 @@
 #include <touchstone/paths.hpp>
 #include <touchstone/pde.hpp>
 #include <touchstone/rng.hpp>
+#include <touchstone/svi.hpp>
+#include <touchstone/svi_fit.hpp>
+#include <touchstone/svi_surface.hpp>
 
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
@@ -142,11 +158,25 @@ constexpr std::array implied_vol_methods{
     std::pair{ImpliedVolMethod::Exact, std::string_view{"exact"}},
 };
 
+constexpr std::array butterfly_verdicts{
+    std::pair{ButterflyVerdict::WingTooSteep, std::string_view{"wingTooSteep"}},
+    std::pair{ButterflyVerdict::NegativeDensity, std::string_view{"negativeDensity"}},
+    std::pair{ButterflyVerdict::NoneFound, std::string_view{"noneFound"}},
+};
+
+constexpr std::array calendar_verdicts{
+    std::pair{CalendarVerdict::LaterWingFlatter, std::string_view{"laterWingFlatter"}},
+    std::pair{CalendarVerdict::SlicesCross, std::string_view{"slicesCross"}},
+    std::pair{CalendarVerdict::NoneFound, std::string_view{"noneFound"}},
+};
+
 [[nodiscard]] NameTable<OptionType> names_of(OptionType) { return option_types; }
 [[nodiscard]] NameTable<Scheme> names_of(Scheme) { return schemes; }
 [[nodiscard]] NameTable<Exercise> names_of(Exercise) { return exercises; }
 [[nodiscard]] NameTable<Pricer> names_of(Pricer) { return pricers; }
 [[nodiscard]] NameTable<ImpliedVolMethod> names_of(ImpliedVolMethod) { return implied_vol_methods; }
+[[nodiscard]] NameTable<ButterflyVerdict> names_of(ButterflyVerdict) { return butterfly_verdicts; }
+[[nodiscard]] NameTable<CalendarVerdict> names_of(CalendarVerdict) { return calendar_verdicts; }
 
 template <class E>
 [[nodiscard]] std::string_view name(E value)
@@ -308,6 +338,18 @@ struct Field {
 
 template <class S>
 struct Fields;
+
+/// A value type with a table of its fields.
+template <class S>
+concept Described = requires { Fields<S>::list; };
+
+/// Whether `T` is an array of value types that have tables: a surface's
+/// slices, a report's stretches.
+template <class T>
+inline constexpr bool is_array_of_described = false;
+
+template <Described S>
+inline constexpr bool is_array_of_described<std::vector<S>> = true;
 
 constexpr Field option_strike{"strike", &EuropeanVanilla::strike};
 constexpr Field option_expiry{"expiryYears", &EuropeanVanilla::expiry_years};
@@ -522,6 +564,168 @@ struct Fields<BumpSizes> {
     };
 };
 
+// --- The volatility surface's value types ------------------------------------
+
+template <>
+struct Fields<SviSlice> {
+    static constexpr auto list = std::tuple{
+        Field{"a", &SviSlice::a},
+        Field{"b", &SviSlice::b},
+        Field{"rho", &SviSlice::rho},
+        Field{"m", &SviSlice::m},
+        Field{"sigma", &SviSlice::sigma},
+        Field{option_expiry.name, &SviSlice::expiry_years},
+    };
+};
+
+template <>
+struct Fields<SviSurface> {
+    static constexpr auto list = std::tuple{
+        Field{"slices", &SviSurface::slices},
+    };
+};
+
+template <>
+struct Fields<ScanSettings> {
+    static constexpr auto list = std::tuple{
+        Field{"lower", &ScanSettings::lower},
+        Field{"upper", &ScanSettings::upper},
+        Field{"points", &ScanSettings::points},
+    };
+};
+
+template <>
+struct Fields<NegativeStretch> {
+    static constexpr auto list = std::tuple{
+        Field{"lower", &NegativeStretch::lower},
+        Field{"upper", &NegativeStretch::upper},
+        Field{"lowerIsRangeEnd", &NegativeStretch::lower_is_range_end},
+        Field{"upperIsRangeEnd", &NegativeStretch::upper_is_range_end},
+    };
+};
+
+template <>
+struct Fields<ButterflyTestReport> {
+    static constexpr auto list = std::tuple{
+        Field{"scanned", &ButterflyTestReport::scanned},
+        Field{"leastG", &ButterflyTestReport::least_g},
+        Field{"leastGAt", &ButterflyTestReport::least_g_at},
+        Field{"negativeStretches", &ButterflyTestReport::negative_stretches},
+        Field{"leftWingSlope", &ButterflyTestReport::left_wing_slope},
+        Field{"rightWingSlope", &ButterflyTestReport::right_wing_slope},
+        Field{"leftWingTooSteep", &ButterflyTestReport::left_wing_too_steep},
+        Field{"rightWingTooSteep", &ButterflyTestReport::right_wing_too_steep},
+        Field{"verdict", &ButterflyTestReport::verdict},
+    };
+};
+
+template <>
+struct Fields<CalendarPair> {
+    static constexpr auto list = std::tuple{
+        Field{"earlierExpiryYears", &CalendarPair::earlier_expiry_years},
+        Field{"laterExpiryYears", &CalendarPair::later_expiry_years},
+        Field{"leastGap", &CalendarPair::least_gap},
+        Field{"leastGapAt", &CalendarPair::least_gap_at},
+        Field{"negativeStretches", &CalendarPair::negative_stretches},
+        Field{"earlierLeftWingSlope", &CalendarPair::earlier_left_wing_slope},
+        Field{"earlierRightWingSlope", &CalendarPair::earlier_right_wing_slope},
+        Field{"laterLeftWingSlope", &CalendarPair::later_left_wing_slope},
+        Field{"laterRightWingSlope", &CalendarPair::later_right_wing_slope},
+        Field{"laterLeftWingFlatter", &CalendarPair::later_left_wing_flatter},
+        Field{"laterRightWingFlatter", &CalendarPair::later_right_wing_flatter},
+    };
+};
+
+template <>
+struct Fields<CalendarTestReport> {
+    static constexpr auto list = std::tuple{
+        Field{"scanned", &CalendarTestReport::scanned},
+        Field{"pairs", &CalendarTestReport::pairs},
+        Field{"verdict", &CalendarTestReport::verdict},
+    };
+};
+
+template <>
+struct Fields<SimplexSearch> {
+    static constexpr auto list = std::tuple{
+        Field{"initialStep", &SimplexSearch::initial_step},
+        Field{"xTolerance", &SimplexSearch::x_tolerance},
+        Field{"fTolerance", &SimplexSearch::f_tolerance},
+        Field{"maxEvaluations", &SimplexSearch::max_evaluations},
+    };
+};
+
+template <>
+struct Fields<SviFitSettings> {
+    static constexpr auto list = std::tuple{
+        Field{"maxAbsRho", &SviFitSettings::max_abs_rho},
+        Field{"maxWingSlope", &SviFitSettings::max_wing_slope},
+        Field{"minSigma", &SviFitSettings::min_sigma},
+        Field{"minA", &SviFitSettings::min_a},
+        Field{"maxAOverLargestTotalVariance", &SviFitSettings::max_a_over_largest_total_variance},
+        Field{"minQuotes", &SviFitSettings::min_quotes},
+        Field{"startM", &SviFitSettings::start_m},
+        Field{"startSigma", &SviFitSettings::start_sigma},
+        Field{"search", &SviFitSettings::search},
+    };
+};
+
+template <>
+struct Fields<SviFitLimits> {
+    static constexpr auto list = std::tuple{
+        Field{"rho", &SviFitLimits::rho},
+        Field{"leftWing", &SviFitLimits::left_wing},
+        Field{"rightWing", &SviFitLimits::right_wing},
+        Field{"sigma", &SviFitLimits::sigma},
+        Field{"aFloor", &SviFitLimits::a_floor},
+        Field{"aCeiling", &SviFitLimits::a_ceiling},
+        Field{"flat", &SviFitLimits::flat},
+    };
+};
+
+template <>
+struct Fields<SviFitReport> {
+    static constexpr auto list = std::tuple{
+        Field{"maxError", &SviFitReport::max_error},
+        Field{"rmsError", &SviFitReport::rms_error},
+        Field{"objective", &SviFitReport::objective},
+        Field{"onLimit", &SviFitReport::on_limit},
+        Field{"evaluations", &SviFitReport::evaluations},
+        Field{"starts", &SviFitReport::starts},
+    };
+};
+
+template <>
+struct Fields<SviFit> {
+    static constexpr auto list = std::tuple{
+        Field{"slice", &SviFit::slice},
+        Field{"report", &SviFit::report},
+    };
+};
+
+/// What `sviSlice` and `sviSurface` return: at each `k`, the total variance, its
+/// slope and curvature, the volatility, `g` and the density, one array each.
+struct SmileColumns {
+    std::vector<double> total_variance;
+    std::vector<double> slope;
+    std::vector<double> curvature;
+    std::vector<double> vol;
+    std::vector<double> g;
+    std::vector<double> density;
+};
+
+template <>
+struct Fields<SmileColumns> {
+    static constexpr auto list = std::tuple{
+        Field{"totalVariance", &SmileColumns::total_variance},
+        Field{"slope", &SmileColumns::slope},
+        Field{"curvature", &SmileColumns::curvature},
+        Field{"vol", &SmileColumns::vol},
+        Field{"g", &SmileColumns::g},
+        Field{"density", &SmileColumns::density},
+    };
+};
+
 /// Whether a field may be left out, and the library's default used for it.
 enum class Presence { Required, Optional };
 
@@ -539,20 +743,45 @@ void require_object(const val& object, const std::string& path, Presence presenc
     }
 }
 
-/// `S` read from `object`, starting from `S{}`: the library's defaults, which a
-/// field left out keeps when `presence` allows it. `fields` is the type's whole
-/// table unless a caller reads only some of it.
-template <class S, class List = decltype(Fields<S>::list)>
-[[nodiscard]] S read(const val& object,
-                     const std::string& path,
-                     Presence presence,
-                     const List& fields = Fields<S>::list)
+/// An array argument of numbers, as `read_numbers` reads one.
+void read_value(const val& value, const std::string& path, std::vector<double>& out)
 {
-    require_object(object, path, presence);
-    S out{};
-    if (is_absent(object)) {
-        return out;
+    out = read_numbers(value, path);
+}
+
+template <class S, class List>
+void read_fields(const val& object, const std::string& path, Presence presence, S& out, const List& fields);
+
+/// One field's value into `out`: a value type with a table of its own is read
+/// field by field, each held to `presence` as the enclosing type's are — so that
+/// settings stay partial inside settings, from the enclosing type's defaults,
+/// and a surface's slices are each read whole — and so is each element of an
+/// array of them; anything else is one `read_value`.
+template <class M>
+void read_member(const val& value, const std::string& path, Presence presence, M& out)
+{
+    if constexpr (Described<M>) {
+        require_object(value, path, Presence::Required);
+        read_fields(value, path, presence, out, Fields<M>::list);
+    } else if constexpr (is_array_of_described<M>) {
+        if (!val::global("Array").call<bool>("isArray", value)) {
+            throw ArgumentError(path + " must be an array");
+        }
+        const auto length = value["length"].as<std::size_t>();
+        out.assign(length, typename M::value_type{});
+        for (std::size_t i = 0; i < length; ++i) {
+            read_member(value[i], path + "[" + std::to_string(i) + "]", presence, out[i]);
+        }
+    } else {
+        read_value(value, path, out);
     }
+}
+
+/// `fields` of `out` read from `object`. A field left out keeps the value `out`
+/// already has when `presence` allows it, and is refused when it does not.
+template <class S, class List>
+void read_fields(const val& object, const std::string& path, Presence presence, S& out, const List& fields)
+{
     std::apply(
         [&](const auto&... field) {
             (
@@ -565,11 +794,51 @@ template <class S, class List = decltype(Fields<S>::list)>
                         }
                         return;
                     }
-                    read_value(value, field_path, out.*(field.member));
+                    read_member(value, field_path, presence, out.*(field.member));
                 }(),
                 ...);
         },
         fields);
+}
+
+/// `S` read from `object`, starting from `S{}`: the library's defaults, which a
+/// field left out keeps when `presence` allows it. `fields` is the type's whole
+/// table unless a caller reads only some of it.
+template <class S, class List = decltype(Fields<S>::list)>
+[[nodiscard]] S read(const val& object,
+                     const std::string& path,
+                     Presence presence,
+                     const List& fields = Fields<S>::list)
+{
+    require_object(object, path, presence);
+    S out{};
+    if (!is_absent(object)) {
+        read_fields(object, path, presence, out, fields);
+    }
+    return out;
+}
+
+template <class S>
+[[nodiscard]] val write(const S& in);
+
+/// An array of numbers in a result, as `Float64Array`, as every other.
+[[nodiscard]] val to_js(const std::vector<double>& values) { return float64_array(values); }
+
+/// A value type with a table of its own, inside another, as an object of its own.
+template <Described S>
+[[nodiscard]] val to_js(const S& value)
+{
+    return write(value);
+}
+
+/// An array of them, as an array of objects.
+template <Described S>
+[[nodiscard]] val to_js(const std::vector<S>& values)
+{
+    val out = val::array();
+    for (const S& value : values) {
+        out.call<void>("push", write(value));
+    }
     return out;
 }
 
@@ -949,6 +1218,156 @@ template <auto Function>
     });
 }
 
+// --- Beyond the interface: the volatility surface -----------------------------
+
+/// The forward of the market at an expiry. A `vol` on the market is not read,
+/// as the other functions that take the market without its volatility do not
+/// read one: the forward does not depend on it.
+[[nodiscard]] val forward_at(const val& market_object, const val& expiry_years)
+{
+    return guarded([&] {
+        double expiry{};
+        read_value(expiry_years, "expiryYears", expiry);
+        return val(forward(quoted_market(market_object), expiry));
+    });
+}
+
+/// `k = ln(K/F)` at each strike, for one forward.
+[[nodiscard]] val log_strikes_over_forward(const val& strikes, const val& forward_value)
+{
+    return guarded([&] {
+        double f{};
+        read_value(forward_value, "forward", f);
+        std::vector<double> out = read_numbers(strikes, "strikes");
+        for (double& strike : out) {
+            strike = log_strike_over_forward(strike, f);
+        }
+        return float64_array(out);
+    });
+}
+
+[[nodiscard]] SviSlice slice_of(const val& object)
+{
+    return read<SviSlice>(object, "slice", Presence::Required);
+}
+
+[[nodiscard]] SviSurface surface_of(const val& object)
+{
+    return read<SviSurface>(object, "surface", Presence::Required);
+}
+
+/// What the library's three one-point functions of a smile return at one `k`:
+/// `total_variance`, `vol` and `butterfly`.
+struct SmilePoint {
+    TotalVariance w;
+    double vol{};
+    Butterfly butterfly;
+};
+
+/// `point(k)` at each of `ks`, as six arrays. A `k` the library refuses refuses
+/// the call, with the library's reason.
+template <class Point>
+[[nodiscard]] SmileColumns smile_columns(const std::vector<double>& ks, const Point& point)
+{
+    SmileColumns out;
+    for (const double k : ks) {
+        const SmilePoint at = point(k);
+        out.total_variance.push_back(at.w.value);
+        out.slope.push_back(at.w.slope);
+        out.curvature.push_back(at.w.curvature);
+        out.vol.push_back(at.vol);
+        out.g.push_back(at.butterfly.g);
+        out.density.push_back(at.butterfly.density);
+    }
+    return out;
+}
+
+/// A slice's six numbers at each of `ks`. The slice is validated first, as the
+/// library validates it in every function that takes one, so that a slice it
+/// refuses is refused whether or not there is a `k`.
+[[nodiscard]] val svi_slice(const val& slice_object, const val& ks)
+{
+    return guarded([&] {
+        const SviSlice slice = slice_of(slice_object);
+        require_valid(slice);
+        return write(smile_columns(read_numbers(ks, "ks"), [&](double k) {
+            return SmilePoint{total_variance(slice, k), vol(slice, k), butterfly(slice, k)};
+        }));
+    });
+}
+
+[[nodiscard]] val svi_butterfly_test(const val& slice_object, const val& settings)
+{
+    return guarded([&] {
+        return write(butterfly_test(slice_of(slice_object),
+                                    read<ScanSettings>(settings, "settings", Presence::Optional)));
+    });
+}
+
+/// One expiry's quotes, as `k` and the volatility there, fitted to a slice.
+[[nodiscard]] val svi_fit(const val& ks_value, const val& vols_value, const val& expiry_years, const val& settings)
+{
+    return guarded([&] {
+        const std::vector<double> ks = read_numbers(ks_value, "ks");
+        const std::vector<double> vols = read_numbers(vols_value, "vols");
+        if (ks.size() != vols.size()) {
+            throw std::invalid_argument("sviFit: one vol for each k: " + std::to_string(ks.size()) + " ks and "
+                                        + std::to_string(vols.size()) + " vols");
+        }
+        double expiry{};
+        read_value(expiry_years, "expiryYears", expiry);
+        std::vector<SviQuote> quotes;
+        quotes.reserve(ks.size());
+        for (std::size_t i = 0; i < ks.size(); ++i) {
+            quotes.push_back(SviQuote{ks[i], vols[i]});
+        }
+        return write(fit_svi_slice(quotes, expiry, read<SviFitSettings>(settings, "settings", Presence::Optional)));
+    });
+}
+
+/// A surface's six numbers at each of `ks`, at one expiry. The surface is
+/// validated first, as for a slice.
+[[nodiscard]] val svi_surface(const val& surface_object, const val& ks, const val& expiry_years)
+{
+    return guarded([&] {
+        const SviSurface surface = surface_of(surface_object);
+        require_valid(surface);
+        double expiry{};
+        read_value(expiry_years, "expiryYears", expiry);
+        return write(smile_columns(read_numbers(ks, "ks"), [&](double k) {
+            return SmilePoint{total_variance(surface, k, expiry), vol(surface, k, expiry),
+                              butterfly(surface, k, expiry)};
+        }));
+    });
+}
+
+[[nodiscard]] val svi_surface_butterfly_test(const val& surface_object, const val& expiry_years, const val& settings)
+{
+    return guarded([&] {
+        const SviSurface surface = surface_of(surface_object);
+        double expiry{};
+        read_value(expiry_years, "expiryYears", expiry);
+        return write(butterfly_test(surface, expiry, read<ScanSettings>(settings, "settings", Presence::Optional)));
+    });
+}
+
+[[nodiscard]] val svi_calendar_test(const val& surface_object, const val& settings)
+{
+    return guarded([&] {
+        return write(calendar_test(surface_of(surface_object),
+                                   read<ScanSettings>(settings, "settings", Presence::Optional)));
+    });
+}
+
+/// A European vanilla priced from a surface. As for `forward`, a `vol` on the
+/// market is not read: the volatility is the surface's.
+[[nodiscard]] val price_from_surface(const val& option, const val& market_object, const val& surface_object)
+{
+    return guarded([&] {
+        return val(price(european(option), quoted_market(market_object), surface_of(surface_object)));
+    });
+}
+
 /// The library's default settings for every entry point that takes them, so
 /// that a caller can show them without writing them down a second time.
 [[nodiscard]] val defaults()
@@ -961,6 +1380,8 @@ template <auto Function>
         out.set("crankNicolson", write(PdeSettings{}));
         out.set("surfaceSampling", write(SurfaceSampling{}));
         out.set("bumpSizes", write(BumpSizes{}));
+        out.set("sviFit", write(SviFitSettings{}));
+        out.set("sviScan", write(ScanSettings{}));
         return out;
     });
 }
@@ -1031,6 +1452,16 @@ EMSCRIPTEN_BINDINGS(touchstone)
     bind<&gbm_sample>("gbmPaths");
     bind<&closed_form_at>("priceAndGreeksAt");
     bind<&implied_newton_brent, 3>("impliedVolNewtonBrent");
+
+    bind<&forward_at>("forward");
+    bind<&log_strikes_over_forward>("logStrikeOverForward");
+    bind<&svi_slice>("sviSlice");
+    bind<&svi_butterfly_test, 1>("sviButterflyTest");
+    bind<&svi_fit, 3>("sviFit");
+    bind<&svi_surface>("sviSurface");
+    bind<&svi_surface_butterfly_test, 2>("sviSurfaceButterflyTest");
+    bind<&svi_calendar_test, 1>("sviCalendarTest");
+    bind<&price_from_surface>("priceFromSurface");
 
     bind<&defaults>("defaults");
 }

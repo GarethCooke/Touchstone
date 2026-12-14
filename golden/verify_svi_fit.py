@@ -35,6 +35,7 @@ import math
 import sys
 from itertools import groupby
 from pathlib import Path
+from typing import Callable
 
 from verifier_common import (
     Report,
@@ -72,10 +73,13 @@ def read_market(doc: dict, report: Report) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def check_structure(doc: dict, market: dict, report: Report) -> None:
-    check_schema(doc, SCHEMA_ID, report.fail)
-    check_counts(doc, ("slices", "fits"), report.fail)
-    for block in ("slices", "fits"):
+def check_structure(doc: dict, market: dict, report: Report, schema_id: str = SCHEMA_ID,
+                    blocks: tuple[str, ...] = ("slices", "fits")) -> None:
+    """The schema id, the counts and every row of ``blocks``; the rows of ``fits`` the market's
+    quotes and the rows of ``slices`` its expiries, each in its order."""
+    check_schema(doc, schema_id, report.fail)
+    check_counts(doc, blocks, report.fail)
+    for block in blocks:
         check_rows(block, doc[block], set(doc["fields"][block]), report.fail,
                    lambda row: f"{row['expiry_days']}d")
 
@@ -88,7 +92,17 @@ def check_structure(doc: dict, market: dict, report: Report) -> None:
         report.fail(f"the slices' expiries {expiries} are not the market's, in its order")
 
 
-def check_values(doc: dict, market: dict, report: Report) -> None:
+def quantlib_rms_divisor(n: int) -> int:
+    """QuantLib's ``rmsError()`` divides the sum of squares by ``n - 1``."""
+    return n - 1
+
+
+def check_values(doc: dict, market: dict, report: Report,
+                 rms_divisor: Callable[[int], int] = quantlib_rms_divisor) -> None:
+    """Every fitted volatility re-derived from its expiry's slice; each expiry's ``max_error``
+    and ``rms_error`` re-formed, the second as ``sqrt(sum of squares / rms_divisor(n))``;
+    every ``max_error`` below ``LARGEST_ERROR``; every slice in QuantLib's domain, and neither
+    of its guards acting."""
     slices = {row["expiry_days"]: row for row in doc["slices"]}
     quotes = {(quote["expiry_days"], quote["strike"]): quote for quote in market["quotes"]}
 
@@ -119,7 +133,7 @@ def check_values(doc: dict, market: dict, report: Report) -> None:
             differences.append(row["vol"] - quote["vol"])
 
         largest = max(abs(d) for d in differences)
-        rms = math.sqrt(sum(d * d for d in differences) / (len(differences) - 1))
+        rms = math.sqrt(sum(d * d for d in differences) / rms_divisor(len(differences)))
         report.record("max_error", scaled_difference(largest, slice_["max_error"]),
                       where_slice, ERROR_TOLERANCE)
         report.record("rms_error", scaled_difference(rms, slice_["rms_error"]),

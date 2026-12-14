@@ -32,6 +32,13 @@ namespace touchstone::testing {
 /// number and fails rather than reading a number that was never there.
 [[nodiscard]] nlohmann::json read_python_json(const std::string& path, const char* what);
 
+/// Write `document` to `path` as the golden files are written: laid out as
+/// Python's `json.dumps(indent=2)` lays it out, except that an array of objects
+/// has each object compact on a line of its own, so that `git diff` names the
+/// rows that moved. A double is written in the fewest digits that read back as
+/// the same double. Throws `std::runtime_error` if the file cannot be written.
+void write_json(const std::string& path, const nlohmann::ordered_json& document);
+
 /// The document's `schema` field, which must be `expected`. Throws otherwise: a
 /// file that has changed its meaning must stop the tests rather than be compared
 /// against as though it had not.

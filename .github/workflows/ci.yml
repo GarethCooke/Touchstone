@@ -47,6 +47,22 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+      # The record of the library's own fit of the generated market, as this
+      # build returns it, kept for download on every push. The committed
+      # golden/svi_fit_touchstone.json is the gcc job's bytes; no build is
+      # required to write the same bytes, and the tests hold each build to the
+      # committed record at the tolerance it states (golden/SVI-SCHEMA.md).
+      - name: Write the record of the library's fit
+        if: matrix.compiler == 'gcc'
+        run: build/tests/touchstone_tests --write-fit-record=svi_fit_touchstone.json
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.compiler == 'gcc'
+        with:
+          name: svi-fit-touchstone
+          path: svi_fit_touchstone.json
+          if-no-files-found: error
+
   # A sixteenth of the statistical sweeps: this job is looking for memory and
   # undefined-behaviour errors, which the first row of a sweep exercises as well
   # as the seven thousandth, and the build it runs is nine times slower. The two
@@ -172,6 +188,13 @@ jobs:
       - name: Every SVI fit row re-derived from its slice
         if: ${{ !cancelled() }}
         run: uv run --frozen golden/verify_svi_fit.py
+
+      # The record of the library's own fit, held without the library or QuantLib:
+      # every volatility re-derived from its slice or from the join, within 0.001
+      # of its quote and within svi_fit.json's tolerance of QuantLib's fit.
+      - name: The record of the library's fit, re-derived from its slices
+        if: ${{ !cancelled() }}
+        run: uv run --frozen golden/verify_svi_fit_touchstone.py
 
       # A Levenberg-Marquardt fit from a fixed start: a change here means QuantLib
       # changed, the market did, or Linux's arithmetic did.

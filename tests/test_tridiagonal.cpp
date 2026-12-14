@@ -503,9 +503,11 @@ TEST_SUITE("tridiagonal")
         for (std::size_t i = 0; i < n; ++i) {
             worst = std::max(worst, std::abs(got[i] - reference[i]));
         }
-        MESSAGE("two-sided exercise region: the direct sweep differs from PSOR by "
-                << std::scientific << std::setprecision(3) << worst
-                << " — the documented precondition, priced");
+        std::ostringstream report;
+        report << "two-sided exercise region: the direct sweep differs from PSOR by "
+               << std::scientific << std::setprecision(3) << worst
+               << " — the documented precondition, priced";
+        MESSAGE(report.str());
 
         // Both still satisfy the constraint; only one solves the problem.
         for (std::size_t i = 0; i < n; ++i) {

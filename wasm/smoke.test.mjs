@@ -32,6 +32,11 @@ const golden = fixture('golden/bs_vanilla.json')
 const paths = fixture('golden/paths-known-answers.json')
 const experiment = fixture('experiments/2_11_where_it_breaks.json')
 const normal = fixture('golden/normal-known-answers.json')
+const sviSlices = fixture('golden/svi_slice.json')
+const sviRecord = fixture('golden/svi_fit_touchstone.json')
+const sviMarket = fixture(`golden/${sviRecord.market}`)
+const sviQuantLib = fixture('golden/svi_fit.json')
+const sviKnown = fixture('golden/svi-known-answers.json')
 
 const goldenField = { dividendRho: 'dividend_rho' }
 
@@ -209,10 +214,58 @@ test('bump Greeks over each pricer', () => {
   assert.ok(Math.abs(paths.delta - analytic.delta) <= 0.05, `Monte Carlo delta ${paths.delta}`)
 })
 
+/** A fixture's or a header's snake_case name, as the module's camelCase field. */
+const camel = (name) => name.replace(/_(\w)/g, (_, letter) => letter.toUpperCase())
+
+/** A fixture's object with its keys as the module names them, to any depth. */
+const camelObject = (value) => Array.isArray(value)
+  ? value.map(camelObject)
+  : value !== null && typeof value === 'object'
+    ? Object.fromEntries(Object.entries(value).map(([key, field]) => [camel(key), camelObject(field)]))
+    : value
+
+/**
+ * The default member initialisers of a struct in a library header, by the
+ * module's name for each field: `{ type, init }`, the header's own text. Read
+ * so that the header's numbers are not written here a second time.
+ */
+const headerDefaults = (header, struct) => {
+  const text = readFileSync(resolve(root, 'include/touchstone', header), 'utf8')
+  const body = text.match(new RegExp(`struct ${struct} \\{([\\s\\S]*?)\\n\\};`))
+  assert.ok(body, `${header} defines struct ${struct}`)
+  const fields = {}
+  for (const [, type, name, init] of body[1].matchAll(/^\s*([\w:<>]+)\s+(\w+)\{([^}]*)\};/gm)) {
+    fields[camel(name)] = { type, init: init.trim() }
+  }
+  return fields
+}
+
+/** A header's default as a value: a number, a named constant of `svi.hpp`, or a list of numbers. */
+const headerValue = ({ type, init }) => {
+  const number = (text) => {
+    const constant = readFileSync(resolve(root, 'include/touchstone/svi.hpp'), 'utf8')
+      .match(new RegExp(`constexpr double ${text.trim()} = ([^;]+);`))
+    return Number(constant ? constant[1] : text)
+  }
+  if (type === 'std::vector<double>') return Float64Array.from(init.split(','), number)
+  if (type === 'SimplexSearch') {
+    const fields = Object.keys(headerDefaults('minimise.hpp', 'SimplexSearch'))
+    const values = init.split(',').map(number)
+    assert.equal(values.length, fields.length, 'one initialiser for each field of SimplexSearch')
+    return Object.fromEntries(fields.map((field, i) => [field, values[i]]))
+  }
+  return number(init)
+}
+
+const fromHeader = (header, struct) =>
+  Object.fromEntries(Object.entries(headerDefaults(header, struct)).map(([field, d]) => [field, headerValue(d)]))
+
 test('the library\'s defaults are the module\'s', () => {
   const defaults = touchstone.defaults()
   assert.deepEqual(Object.keys(defaults).sort(),
-    ['bumpSizes', 'crankNicolson', 'impliedVol', 'impliedVolNewtonBrent', 'monteCarlo', 'surfaceSampling'])
+    ['bumpSizes', 'crankNicolson', 'impliedVol', 'impliedVolNewtonBrent', 'monteCarlo', 'surfaceSampling', 'sviFit', 'sviScan'])
+  assert.deepEqual(defaults.sviFit, fromHeader('svi_fit.hpp', 'SviFitSettings'))
+  assert.deepEqual(defaults.sviScan, fromHeader('svi.hpp', 'ScanSettings'))
   assert.deepEqual(defaults.surfaceSampling, { everySteps: 1 })
   assert.equal(defaults.impliedVol.initialVol, experiment.params.solver.sigma0)
   assert.equal(defaults.impliedVol.maxIterations, experiment.params.solver.max_iter)
@@ -321,6 +374,340 @@ test('Newton then Brent: the price round trip over the golden file, and Brent al
     ` with one Newton step ${fellBack} of ${rows} in Brent, worst ${worstBrent}`)
 })
 
+/** `call()` must throw an instance of `Kind` whose message contains `words`, or is `words` if `whole`. */
+const refuses = (call, Kind, words, { whole = false } = {}) =>
+  assert.throws(call, (error) => {
+    assert.ok(error instanceof Kind, `expected a ${Kind.name}: ${error}`)
+    if (whole) assert.equal(error.message, words)
+    else assert.ok(error.message.includes(words), `'${error.message}' does not contain '${words}'`)
+    return true
+  })
+
+// --- The volatility surface: held to the slice file, the record of the native
+// library's fit, the market's quotes and prices, and the known answers ---------
+
+/** The slice a row of a fixture is valued on, as the module takes it. */
+const sliceOf = ({ a, b, rho, m, sigma, expiry_years: expiryYears }) => ({ a, b, rho, m, sigma, expiryYears })
+
+/** A slice of the slice file by its label, from its first row, which carries its expiry in years. */
+const sliceRows = [...sviSlices.cases, ...sviSlices.edge_cases]
+const namedSlice = (label) => sliceOf(sliceRows.find((row) => row.label === label))
+
+/** A slice as the known-answers file writes it: five numbers, or a label at its own expiry or another. */
+const knownSlice = (j) => j.slice === undefined
+  ? sliceOf(j)
+  : { ...namedSlice(j.slice), ...(j.expiry_years === undefined ? {} : { expiryYears: j.expiry_years }) }
+
+const sviQuoted = { spot: sviMarket.market.spot, rate: sviMarket.market.rate, dividendYield: sviMarket.market.dividend_yield }
+
+/** Each of the market's expiries: its quotes, and the forward and each `k` through the module. */
+const marketExpiries = sviMarket.market.expiry_days.map((days) => {
+  const quotes = sviMarket.quotes.filter((quote) => quote.expiry_days === days)
+  const expiryYears = quotes[0].expiry_years
+  const forward = touchstone.forward(sviQuoted, expiryYears)
+  return {
+    days, expiryYears, quotes, forward,
+    ks: touchstone.logStrikeOverForward(quotes.map((quote) => quote.strike), forward),
+    vols: quotes.map((quote) => quote.vol)
+  }
+})
+
+let marketFitsMemo
+/** The module's fit of each expiry at the defaults. */
+const marketFits = () => (marketFitsMemo ??= marketExpiries.map((e) => touchstone.sviFit(e.ks, e.vols, e.expiryYears)))
+const fittedSurface = () => ({ slices: marketFits().map((found) => found.slice) })
+
+/** A surface as the known-answers file writes it: its `slices`, in order. */
+const surfaceOf = (j) => ({ slices: j.slices.map(knownSlice) })
+
+/** A surface of the known-answers file by its label. */
+const knownSurface = (label) => {
+  const j = sviKnown.surfaces.find((surface) => surface.label === label)
+  assert.ok(j, `the known-answers file has a surface '${label}'`)
+  return j.fitted ? fittedSurface() : surfaceOf(j)
+}
+
+/**
+ * A report's stretches against known ones, as many and in order: each end to the
+ * known-answer tolerance, scaled, and whether it is the range's end, exactly.
+ * Returns the worst difference of the ends.
+ */
+const knownStretches = (got, expected) => {
+  assert.equal(got.length, expected.length)
+  let worst = 0
+  expected.forEach((stretch, i) => {
+    for (const end of ['lower', 'upper']) worst = Math.max(worst, scaledError(got[i][end], stretch[end]))
+    assert.equal(got[i].lowerIsRangeEnd, stretch.lower_is_range_end)
+    assert.equal(got[i].upperIsRangeEnd, stretch.upper_is_range_end)
+  })
+  assert.ok(worst <= sviKnown.known_answer_tolerance, `a stretch's end ${worst} from its known answer`)
+  return worst
+}
+
+test('every volatility in the slice file, through logStrikeOverForward and sviSlice, to the file\'s own tolerance', () => {
+  let rows = 0
+  for (const block of ['cases', 'edge_cases']) {
+    const tolerance = sviSlices.tolerances[block]
+    const bySlice = new Map()
+    for (const row of sviSlices[block]) {
+      const key = JSON.stringify([sliceOf(row), row.forward])
+      if (!bySlice.has(key)) bySlice.set(key, [])
+      bySlice.get(key).push(row)
+    }
+    let worst = 0
+    for (const group of bySlice.values()) {
+      const ks = touchstone.logStrikeOverForward(group.map((row) => row.strike), group[0].forward)
+      const { vol } = touchstone.sviSlice(sliceOf(group[0]), ks)
+      group.forEach((row, i) => { worst = Math.max(worst, scaledError(vol[i], row.vol)) })
+      rows += group.length
+    }
+    assert.ok(worst <= tolerance, `${block}: worst scaled error ${worst} against ${tolerance}`)
+    console.log(`# svi ${block}: ${sviSlices[block].length} rows in ${bySlice.size} calls, worst scaled error ${worst} (tolerance ${tolerance})`)
+  }
+  assert.equal(rows, sviSlices.counts.total)
+})
+
+test('the fit of each of the market\'s expiries: against the native library\'s record, the quotes and QuantLib\'s fit', () => {
+  const { fitted_vol: tolerance, quoted_vol: quotedTolerance } = sviRecord.tolerances
+  const quantLibTolerance = sviQuantLib.tolerances.fitted_vol
+  let worst = 0
+  let worstQuoted = 0
+  let worstQuantLib = 0
+  let worstFive = 0
+  let worstReport = 0
+  let quotes = 0
+  marketExpiries.forEach((e, i) => {
+    const found = marketFits()[i]
+    const { vol } = touchstone.sviSlice(found.slice, e.ks)
+    const recorded = sviRecord.fits.filter((row) => row.expiry_days === e.days)
+    const quantLib = sviQuantLib.fits.filter((row) => row.expiry_days === e.days)
+    assert.equal(recorded.length, e.quotes.length)
+    assert.equal(quantLib.length, e.quotes.length)
+    e.quotes.forEach((quote, j) => {
+      assert.equal(recorded[j].strike, quote.strike)
+      assert.equal(quantLib[j].strike, quote.strike)
+      worst = Math.max(worst, Math.abs(vol[j] - recorded[j].vol))
+      worstQuoted = Math.max(worstQuoted, Math.abs(vol[j] - quote.vol))
+      worstQuantLib = Math.max(worstQuantLib, Math.abs(vol[j] - quantLib[j].vol))
+      quotes++
+    })
+    const slice = sviRecord.slices.find((row) => row.expiry_days === e.days)
+    for (const field of ['a', 'b', 'rho', 'm', 'sigma']) worstFive = Math.max(worstFive, scaledError(found.slice[field], slice[field]))
+    // The report's two errors are differences of the volatilities held here, so they are held as those are.
+    for (const field of ['max_error', 'rms_error']) worstReport = Math.max(worstReport, Math.abs(found.report[camel(field)] - slice[field]))
+    assert.deepEqual(found.report.onLimit, camelObject(slice.on_limit), `${e.days}d: the limits the fit sits on`)
+    assert.equal(found.slice.expiryYears, e.expiryYears)
+  })
+  assert.equal(quotes, sviRecord.counts.fits)
+
+  let worstBetween = 0
+  for (const point of sviRecord.between) {
+    const { vol } = touchstone.sviSurface(fittedSurface(), [point.k], point.expiry_years)
+    worstBetween = Math.max(worstBetween, Math.abs(vol[0] - point.vol))
+  }
+  assert.equal(sviRecord.between.length, sviRecord.counts.between)
+
+  assert.ok(worst <= tolerance, `fitted vol ${worst} from the record's, against ${tolerance}`)
+  assert.ok(worstBetween <= tolerance, `vol between expiries ${worstBetween} from the record's, against ${tolerance}`)
+  assert.ok(worstReport <= tolerance, `the report's errors ${worstReport} from the record's, against ${tolerance}`)
+  assert.ok(worstQuoted <= quotedTolerance, `fitted vol ${worstQuoted} from a quote, against ${quotedTolerance}`)
+  assert.ok(worstQuantLib <= quantLibTolerance, `fitted vol ${worstQuantLib} from QuantLib's, against ${quantLibTolerance}`)
+  console.log(`# sviFit: ${quotes} quotes; against the record (${sviRecord.compiler}, ${sviRecord.platform}) worst ${worst}` +
+    ` and ${worstBetween} at ${sviRecord.between.length} points between expiries, against ${tolerance};` +
+    ` against the quotes ${worstQuoted} (${quotedTolerance}); against QuantLib's fit ${worstQuantLib} (${quantLibTolerance});` +
+    ` the five numbers, scaled, reported and not held: worst ${worstFive}`)
+  console.log(`# sviFit's report: maxError and rmsError against the record's, worst ${worstReport} against ${tolerance};` +
+    ` onLimit the record's at each of ${marketExpiries.length} expiries`)
+})
+
+test('each of the market\'s quotes, repriced from the module\'s fitted surface', () => {
+  const tolerance = sviRecord.tolerances.repriced
+  const surface = fittedSurface()
+  let worst = 0
+  for (const quote of sviMarket.quotes) {
+    const price = touchstone.priceFromSurface({ strike: quote.strike, expiryYears: quote.expiry_years, type: quote.type },
+      sviQuoted, surface)
+    worst = Math.max(worst, Math.abs(price - quote.price))
+  }
+  assert.ok(worst <= tolerance, `worst ${worst} against ${tolerance}`)
+  console.log(`# priceFromSurface: ${sviMarket.quotes.length} quotes, worst difference in price ${worst} against ${tolerance}`)
+})
+
+test('the butterfly test\'s known answers, of slices and of a surface between expiries', () => {
+  const tolerance = sviKnown.known_answer_tolerance
+  const location = sviKnown.location_tolerance
+  let worst = 0
+  let scans = 0
+  const check = (got, known, what) => {
+    worst = Math.max(worst, scaledError(got.leastG, known.least_g), knownStretches(got.negativeStretches, known.negative_stretches))
+    assert.ok(Math.abs(got.leastGAt - known.least_g_at) <= location, `${what}: least g at ${got.leastGAt}`)
+    assert.equal(got.verdict, known.verdict, what)
+    scans++
+  }
+  let worstWing = 0
+  for (const known of sviKnown.butterfly_scans) {
+    for (const label of known.labels) {
+      const got = touchstone.sviButterflyTest(namedSlice(label))
+      check(got, known, label)
+      for (const side of ['left', 'right']) {
+        worstWing = Math.max(worstWing, scaledError(got[`${side}WingSlope`], known[`${side}_wing_slope`]))
+        assert.equal(got[`${side}WingTooSteep`], known[`${side}_wing_too_steep`], `${label}: ${side} wing too steep`)
+      }
+    }
+  }
+  const between = sviKnown.butterfly_between_expiries
+  const surface = knownSurface(between.surface)
+  for (const point of between.points) {
+    check(touchstone.sviSurfaceButterflyTest(surface, point.expiry_years), point, `${point.expiry_days}d`)
+  }
+  assert.ok(worst <= tolerance, `worst ${worst} against ${tolerance}`)
+  assert.ok(worstWing <= tolerance, `a wing's slope ${worstWing} from its known answer, against ${tolerance}`)
+  console.log(`# sviButterflyTest and sviSurfaceButterflyTest: ${scans} scans against the known answers, worst ${worst} against ${tolerance}`)
+  console.log(`# sviButterflyTest's wing slopes: ${scans - between.points.length} slices against the known answers, worst ${worstWing} against ${tolerance}`)
+})
+
+test('the calendar test\'s known answers, on surfaces that pass and surfaces built to fail', () => {
+  const location = sviKnown.location_tolerance
+  let worst = 0
+  let pairs = 0
+  for (const known of sviKnown.calendar_scans) {
+    const surface = knownSurface(known.surface)
+    const got = touchstone.sviCalendarTest(surface)
+    assert.equal(got.pairs.length, known.pairs.length, known.surface)
+    known.pairs.forEach((expected, i) => {
+      const pair = got.pairs[i]
+      const what = `${known.surface}, pair ${i}`
+      assert.equal(pair.earlierExpiryYears, surface.slices[i].expiryYears, what)
+      assert.equal(pair.laterExpiryYears, surface.slices[i + 1].expiryYears, what)
+      const error = scaledError(pair.leastGap, expected.least_gap)
+      assert.ok(error <= expected.tolerance, `${what}: least gap ${pair.leastGap} against ${expected.least_gap}`)
+      if (expected.tolerance === sviKnown.known_answer_tolerance) worst = Math.max(worst, error)
+      assert.ok(Math.abs(pair.leastGapAt - expected.least_gap_at) <= location, `${what}: least gap at ${pair.leastGapAt}`)
+      worst = Math.max(worst, knownStretches(pair.negativeStretches, expected.negative_stretches))
+      assert.equal(pair.laterLeftWingFlatter, expected.later_left_wing_flatter, what)
+      assert.equal(pair.laterRightWingFlatter, expected.later_right_wing_flatter, what)
+      // Each slice's wing slopes are its butterfly test's, which the known answers hold.
+      for (const [when, slice] of [['earlier', surface.slices[i]], ['later', surface.slices[i + 1]]]) {
+        const alone = touchstone.sviButterflyTest(slice)
+        assert.equal(pair[`${when}LeftWingSlope`], alone.leftWingSlope, `${what}: the ${when} left wing`)
+        assert.equal(pair[`${when}RightWingSlope`], alone.rightWingSlope, `${what}: the ${when} right wing`)
+      }
+      pairs++
+    })
+    assert.equal(got.verdict, known.verdict, known.surface)
+  }
+  console.log(`# sviCalendarTest: ${sviKnown.calendar_scans.length} surfaces, ${pairs} pairs against the known answers,` +
+    ` worst ${worst} against ${sviKnown.known_answer_tolerance}`)
+})
+
+test('the join\'s known answers, through sviSurface', () => {
+  const { join } = sviKnown
+  const surface = knownSurface(join.surface)
+  let worst = 0
+  let worstButterfly = 0
+  for (const point of join.points) {
+    const columns = touchstone.sviSurface(surface, [point.k], point.expiry_years)
+    for (const field of ['total_variance', 'vol', 'slope', 'curvature']) {
+      worst = Math.max(worst, scaledError(columns[camel(field)][0], point[field]))
+    }
+    for (const field of ['g', 'density']) worstButterfly = Math.max(worstButterfly, scaledError(columns[field][0], point[field]))
+  }
+  assert.ok(worst <= join.tolerance, `worst ${worst} against ${join.tolerance}`)
+  assert.ok(worstButterfly <= join.tolerance, `g and the density: worst ${worstButterfly} against ${join.tolerance}`)
+  console.log(`# the join: ${join.points.length} points, four numbers each, worst scaled error ${worst} against ${join.tolerance}`)
+  console.log(`# the join's g and density: ${join.points.length} points, worst scaled error ${worstButterfly} against ${join.tolerance}`)
+})
+
+test('at a slice\'s expiry the surface is the slice, exactly; a surface of one slice is the slice', () => {
+  const ks = touchstone.logStrikeOverForward(sviSlices.strikes, 100)
+  let slices = 0
+  for (const { label } of sviKnown.surfaces) {
+    const surface = knownSurface(label)
+    for (const slice of surface.slices) {
+      assert.deepEqual(touchstone.sviSurface(surface, ks, slice.expiryYears), touchstone.sviSlice(slice, ks), label)
+      assert.deepEqual(touchstone.sviSurfaceButterflyTest(surface, slice.expiryYears), touchstone.sviButterflyTest(slice), label)
+      slices++
+    }
+  }
+
+  const one = namedSlice('skew-365d')
+  const alone = { slices: [one] }
+  assert.deepEqual(touchstone.sviSurface(alone, ks, one.expiryYears), touchstone.sviSlice(one, ks))
+  assert.deepEqual(touchstone.sviCalendarTest(alone).pairs, [])
+  assert.equal(touchstone.sviCalendarTest(alone).verdict, 'noneFound')
+  console.log(`# sviSurface at ${slices} slices' own expiries: each identical to sviSlice of the slice`)
+})
+
+test('settings in part, and in whole: the rest are the library\'s defaults', () => {
+  const defaults = touchstone.defaults()
+  const slice = namedSlice('vogt')
+  const coarse = touchstone.sviButterflyTest(slice, { points: 11 })
+  assert.deepEqual(coarse.scanned, { ...defaults.sviScan, points: 11 })
+  assert.deepEqual(touchstone.sviButterflyTest(slice, defaults.sviScan), touchstone.sviButterflyTest(slice))
+  const surface = knownSurface('reference')
+  assert.deepEqual(touchstone.sviCalendarTest(surface, { lower: -1 }).scanned, { ...defaults.sviScan, lower: -1 })
+  assert.deepEqual(touchstone.sviSurfaceButterflyTest(surface, 1, { upper: 1 }).scanned, { ...defaults.sviScan, upper: 1 })
+
+  const e = marketExpiries[2]
+  assert.deepEqual(touchstone.sviFit(e.ks, e.vols, e.expiryYears, defaults.sviFit), marketFits()[2])
+  const oneStart = touchstone.sviFit(e.ks, e.vols, e.expiryYears, { startM: [0], startSigma: [0.2] })
+  assert.equal(oneStart.report.starts, 1)
+  const fewer = touchstone.sviFit(e.ks, e.vols, e.expiryYears, { search: { maxEvaluations: 500, xTolerance: 1e-6 } })
+  assert.ok(fewer.report.evaluations < marketFits()[2].report.evaluations, `${fewer.report.evaluations} evaluations`)
+  const held = touchstone.sviFit(e.ks, e.vols, e.expiryYears, { maxAbsRho: 0.5 })
+  assert.ok(Math.abs(held.slice.rho) <= 0.5 && held.report.onLimit.rho, JSON.stringify(held))
+})
+
+test('a result the library will not return is a plain Error with the library\'s reason', () => {
+  const plain = (words) => (error) => error.constructor === Error && error.message.includes(words)
+  const { cut_short: cut, below_floor: floor } = sviKnown.fit_refusals
+  const e = marketExpiries.find((expiry) => expiry.days === cut.market_expiry_days)
+  assert.throws(() => touchstone.sviFit(e.ks, e.vols, e.expiryYears, { search: camelObject(cut.search) }), plain(cut.message))
+  const ks = floor.quotes.map((quote) => quote.k)
+  const vols = floor.quotes.map((quote) => quote.vol)
+  for (const minA of floor.min_a) {
+    assert.throws(() => touchstone.sviFit(ks, vols, floor.expiry_years, { minA }), plain(floor.message), `a floor of ${minA}`)
+  }
+  assert.ok(!(new Error() instanceof RangeError))
+})
+
+test('the volatility surface\'s refusals: an input as a RangeError, a shape as a TypeError, each whole', () => {
+  const slice = namedSlice('skew-365d')
+  const surface = knownSurface('reference')
+  const e = marketExpiries[0]
+  refuses(() => touchstone.sviSlice(slice, [0, NaN, 0.1]), RangeError, 'k must be finite')
+  refuses(() => touchstone.sviSlice({ ...slice, sigma: 0 }, []), RangeError, 'sigma must be above zero')
+  refuses(() => touchstone.sviSurface(surface, [0], 10), RangeError, 'is outside the surface, whose expiries run from')
+  refuses(() => touchstone.sviSurfaceButterflyTest(surface, 0.01), RangeError, 'is outside the surface, whose expiries run from')
+  refuses(() => touchstone.logStrikeOverForward([100, -1], 100), RangeError, 'strike must be finite and above zero')
+  refuses(() => touchstone.sviFit(e.ks, e.vols.slice(1), e.expiryYears), RangeError, `one vol for each k: ${e.ks.length} ks and ${e.vols.length - 1} vols`)
+  refuses(() => touchstone.sviFit(e.ks, e.vols, e.expiryYears, { maxAbsRho: 2 }), RangeError, '')
+  refuses(() => touchstone.sviButterflyTest(slice, { points: 1 }), RangeError, 'at least two points')
+  refuses(() => touchstone.forward({ ...sviQuoted, rate: Infinity }, 1), RangeError, '')
+
+  refuses(() => touchstone.sviSlice({ a: 0.04, b: 0.1, rho: -0.5, m: 0, expiryYears: 1 }, [0]), TypeError, 'slice.sigma is required')
+  refuses(() => touchstone.sviSurface({ slices: slice }, [0], 1), TypeError, 'surface.slices must be an array')
+  refuses(() => touchstone.sviCalendarTest({ slices: [slice, { ...slice, rho: 'steep' }] }), TypeError, 'surface.slices[1].rho')
+  refuses(() => touchstone.sviFit(e.ks, [0.2, 'x'], 1), TypeError, 'vols[1] must be a number')
+  refuses(() => touchstone.sviButterflyTest(slice, { points: '11' }), TypeError, 'settings.points')
+  refuses(() => touchstone.sviFit(e.ks, e.vols, e.expiryYears, { startM: 0.5 }), TypeError, 'settings.startM')
+  refuses(() => touchstone.priceFromSurface({ ...base, exercise: 'american' }, sviQuoted, surface), TypeError, 'European')
+
+  // A market's volatility is not read where the volatility is the surface's or does not matter.
+  assert.equal(touchstone.forward({ ...sviQuoted, vol: 'none' }, 1), touchstone.forward(sviQuoted, 1))
+  assert.equal(touchstone.priceFromSurface(base, { ...sviQuoted, vol: NaN }, surface), touchstone.priceFromSurface(base, sviQuoted, surface))
+})
+
+test('the numbers in the surface\'s refusals, to their whole text', () => {
+  // The module formats a number with another C library than a native build;
+  // the text expected is the file's, which the native suite holds too.
+  const { outside, not_ascending: notAscending } = sviKnown.refusal_numbers
+  const whole = { whole: true }
+  for (const j of outside) refuses(() => touchstone.sviSurface(surfaceOf(j), [0], j.expiry_years), RangeError, j.message, whole)
+  for (const j of notAscending) refuses(() => touchstone.sviCalendarTest(surfaceOf(j)), RangeError, j.message, whole)
+  console.log(`# the surface's refusals: ${outside.length + notAscending.length} texts, each whole`)
+})
+
 // --- An array argument costs its own length -----------------------------------
 
 test('a slice of a larger array is handed over as itself, and costs its own length', () => {
@@ -351,6 +738,17 @@ test('a slice of a larger array is handed over as itself, and costs its own leng
   assert.deepEqual(fromSlice, touchstone.priceAndGreeksAt(sweep, own, new Float64Array(256).fill(0.5)))
   assert.deepEqual(touchstone.payoff(base, third), touchstone.payoff(base, own))
   assert.equal(third.length, 256, 'the caller\'s view is untouched')
+
+  // The same for the surface's arrays of k and of quotes.
+  const ks = touchstone.logStrikeOverForward(new Float64Array(sviSlices.strikes), 100)
+  const middle = ks.subarray(10, 30)
+  const slice = namedSlice('skew-365d')
+  assert.deepEqual(touchstone.sviSlice(slice, middle), touchstone.sviSlice(slice, Float64Array.from(middle)))
+  const e = marketExpiries[1]
+  const widerKs = new Float64Array([NaN, ...e.ks, NaN])
+  const widerVols = new Float64Array([NaN, ...e.vols, NaN])
+  assert.deepEqual(touchstone.sviFit(widerKs.subarray(1, 1 + e.ks.length), widerVols.subarray(1, 1 + e.vols.length), e.expiryYears),
+    marketFits()[1])
 })
 
 test('a getter on an array argument still throws before the module is entered', () => {
@@ -364,10 +762,6 @@ test('a getter on an array argument still throws before the module is entered', 
 })
 
 // --- Refusals ---------------------------------------------------------------
-
-/** `call()` must throw an instance of `Kind` whose message contains `words`. */
-const refuses = (call, Kind, words) =>
-  assert.throws(call, (error) => error instanceof Kind && error.message.includes(words))
 
 test('an input the library rejects is a RangeError with the library\'s reason', () => {
   refuses(() => touchstone.priceAndGreeks({ ...base, strike: -1 }, baseMarket), RangeError, 'strike')
@@ -427,16 +821,24 @@ test('a thrown getter on an argument reaches the caller as itself', () => {
   const sentinel = new SyntaxError('from the getter')
   const hostile = { get strike () { throw sentinel }, expiryYears: 1, type: 'call' }
   assert.throws(() => touchstone.priceAndGreeks(hostile, baseMarket), (error) => error === sentinel)
+  const slice = namedSlice('skew-365d')
+  const hostileSlice = { ...slice, get rho () { throw sentinel } }
+  assert.throws(() => touchstone.sviSlice(hostileSlice, [0]), (error) => error === sentinel)
+  assert.throws(() => touchstone.sviCalendarTest({ get slices () { throw sentinel } }), (error) => error === sentinel)
+  assert.throws(() => touchstone.sviSurface({ slices: [slice, hostileSlice] }, [0], 1), (error) => error === sentinel)
+  assert.throws(() => touchstone.sviFit([0], [0.2], 1, { get search () { throw sentinel } }), (error) => error === sentinel)
 })
 
 test('the module survives a hundred thousand refusals of each kind, and then still agrees with the fixtures', () => {
   const before = touchstone.priceAndGreeks(option(namedRow), market(namedRow))
+  const cut = marketExpiries.find((expiry) => expiry.days === sviKnown.fit_refusals.cut_short.market_expiry_days)
   const kinds = [
     () => touchstone.priceAndGreeks({ ...base, strike: -1 }, baseMarket),
     () => touchstone.priceAndGreeks({ ...base, type: 'straddle' }, baseMarket),
     () => touchstone.priceAndGreeks({ get strike () { throw new Error('getter') }, expiryYears: 1, type: 'call' }, baseMarket),
     () => touchstone.payoff(base, [100, 'one hundred']),
     () => touchstone.priceAndGreeksAt({ strike: 100, type: 'call', vol: 0.2, rate: 0.05, dividendYield: 0 }, [100, -1], [1, 1]),
+    () => touchstone.sviFit(cut.ks, cut.vols, cut.expiryYears, { search: camelObject(sviKnown.fit_refusals.cut_short.search) }),
   ]
   const rounds = 100_000
   for (const kind of kinds) {
@@ -448,6 +850,7 @@ test('the module survives a hundred thousand refusals of each kind, and then sti
   }
   assert.deepEqual(touchstone.priceAndGreeks(option(namedRow), market(namedRow)), before)
   assert.ok(rngFixtureWorstNormal() <= 1e-12)
+  assert.deepEqual(touchstone.sviFit(cut.ks, cut.vols, cut.expiryYears), marketFits()[marketExpiries.indexOf(cut)])
   // The largest single allocation in the smoke test, after all of that.
   const surface = touchstone.crankNicolsonSurface(base, baseMarket)
   assert.equal(surface.values.length, surface.levels * surface.nodes)

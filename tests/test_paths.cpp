@@ -224,9 +224,11 @@ TEST_SUITE("paths")
                 worst = std::max(worst, std::abs(stepped[k] - solution) / solution);
             }
         }
-        MESSAGE("exact scheme against S_0 exp((mu - sigma^2/2) t + sigma W_t) on the same path: "
-                "worst relative difference "
-                << std::scientific << std::setprecision(3) << worst);
+        std::ostringstream report;
+        report << "exact scheme against S_0 exp((mu - sigma^2/2) t + sigma W_t) on the same path: "
+                  "worst relative difference "
+               << std::scientific << std::setprecision(3) << worst;
+        MESSAGE(report.str());
         CHECK(worst <= 1e-13);
     }
 

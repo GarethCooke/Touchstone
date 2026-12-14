@@ -1,0 +1,931 @@
+{
+  "schema": "touchstone/golden/svi-known-answers@1",
+  "references": "Known answers for the SVI butterfly scan, the calendar scan and the surface's join between expiries, each from a transcription into Python with scipy's brentq of the equations the library implements (Gatheral and Jacquier's 2.1 and 3.1, the scan, and the join in total variance), independent of this library. Each butterfly scan's wing slopes are b (1 - rho) and b (1 + rho) of its slices, and g and the density at each point of the join are equation 2.1 and g exp(-d_-^2 / 2) / sqrt(2 pi w) at that point's total variance, slope and curvature, formed at fifty digits. Reference values, not the output of the code under test, except where a pair's tolerance says it is held to a coarser figure. The native tests in tests/test_svi.cpp and the module's smoke test in wasm/smoke.test.mjs both read them from here. The two fit refusals are cases, not answers: quotes the fit refuses and the words of its refusal. So are the surface's refusals under refusal_numbers: surfaces and expiries the surface refuses, and the whole text of each refusal, each number in it written as C's %.17g writes it, here by Python's own formatting and not by the library.",
+  "conventions": "A slice is written a, b, rho, m, sigma and expiry_years, or by the label of a slice of golden/svi_slice.json, at its own expiry_days / 365 unless expiry_years is given. The surface marked fitted is the four expiries of the market in golden/heston_quotes_quantlib_2026-12-10.json, each fitted at the default settings, as golden/svi_fit.json fits them. Expiries in days are over 365. Verdicts are written as the module names them. Every scan here is at the default settings.",
+  "tolerance_rule": "scaled error, as golden/SCHEMA.md defines it: absolute below 1 and relative above. Each stretch's ends, each least value and each wing slope to known_answer_tolerance, unless a pair states its own; where each least value was found, to location_tolerance, absolute; whether an end is the range's, whether a wing is too steep, and the verdict, exactly. The join's six numbers at each point to join.tolerance. Each refusal's text, character for character.",
+  "known_answer_tolerance": 1e-09,
+  "location_tolerance": 1e-12,
+  "butterfly_scans": [
+    {
+      "labels": [
+        "vogt"
+      ],
+      "least_g": -0.03286334036758335,
+      "least_g_at": 0.88,
+      "negative_stretches": [
+        {
+          "lower": 0.6424078778693806,
+          "upper": 1.256912991932128,
+          "lower_is_range_end": false,
+          "upper_is_range_end": false
+        }
+      ],
+      "left_wing_slope": 0.09237139999999999,
+      "right_wing_slope": 0.1738286,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "negativeDensity"
+    },
+    {
+      "labels": [
+        "fails-near-the-money"
+      ],
+      "least_g": -0.9329902554747604,
+      "least_g_at": -0.035,
+      "negative_stretches": [
+        {
+          "lower": -0.2843673807796881,
+          "upper": -0.018557738282665378,
+          "lower_is_range_end": false,
+          "upper_is_range_end": false
+        },
+        {
+          "lower": 0.018557738282665378,
+          "upper": 0.2843673807796881,
+          "lower_is_range_end": false,
+          "upper_is_range_end": false
+        }
+      ],
+      "left_wing_slope": 0.3,
+      "right_wing_slope": 0.3,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "negativeDensity"
+    },
+    {
+      "labels": [
+        "least-variance-1e-8"
+      ],
+      "least_g": -0.029184898148018418,
+      "least_g_at": 0.435,
+      "negative_stretches": [
+        {
+          "lower": 0.3487250051005399,
+          "upper": 0.5994721912036423,
+          "lower_is_range_end": false,
+          "upper_is_range_end": false
+        }
+      ],
+      "left_wing_slope": 0.15000000000000002,
+      "right_wing_slope": 0.05,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "negativeDensity"
+    },
+    {
+      "labels": [
+        "wing-slope-2"
+      ],
+      "least_g": -0.6192491306647658,
+      "least_g_at": 0.47,
+      "negative_stretches": [
+        {
+          "lower": 0.21540897227710293,
+          "upper": 2.5,
+          "lower_is_range_end": false,
+          "upper_is_range_end": true
+        }
+      ],
+      "left_wing_slope": 0.5,
+      "right_wing_slope": 2.0,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": true,
+      "verdict": "wingTooSteep"
+    },
+    {
+      "labels": [
+        "wing-slope-3"
+      ],
+      "least_g": -1.2272519816504226,
+      "least_g_at": 0.4825,
+      "negative_stretches": [
+        {
+          "lower": 0.20187488007766557,
+          "upper": 2.5,
+          "lower_is_range_end": false,
+          "upper_is_range_end": true
+        }
+      ],
+      "left_wing_slope": 1.0,
+      "right_wing_slope": 3.0,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": true,
+      "verdict": "wingTooSteep"
+    },
+    {
+      "labels": [
+        "wing-slope-4"
+      ],
+      "least_g": -2.024880734196155,
+      "least_g_at": 0.46,
+      "negative_stretches": [
+        {
+          "lower": 0.17228924949230412,
+          "upper": 2.5,
+          "lower_is_range_end": false,
+          "upper_is_range_end": true
+        }
+      ],
+      "left_wing_slope": 1.0,
+      "right_wing_slope": 4.0,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": true,
+      "verdict": "wingTooSteep"
+    },
+    {
+      "labels": [
+        "flat"
+      ],
+      "least_g": 1.0,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.0,
+      "right_wing_slope": 0.0,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "skew-91d"
+      ],
+      "least_g": 0.27364516927653576,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.034,
+      "right_wing_slope": 0.006000000000000001,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "skew-182d"
+      ],
+      "least_g": 0.2774429372919099,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.061250000000000006,
+      "right_wing_slope": 0.00875,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "skew-365d",
+        "tiny-forward",
+        "large-forward"
+      ],
+      "least_g": 0.31713525830578737,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.081,
+      "right_wing_slope": 0.008999999999999998,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "skew-730d"
+      ],
+      "least_g": 0.35573235659593033,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.10855,
+      "right_wing_slope": 0.021449999999999997,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "symmetric"
+      ],
+      "least_g": 0.2916450721457252,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.08,
+      "right_wing_slope": 0.08,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "sharp-vertex"
+      ],
+      "least_g": 0.2603120582896223,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.15000000000000002,
+      "right_wing_slope": 0.05,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "one-day"
+      ],
+      "least_g": 0.25647936582079167,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.0015,
+      "right_wing_slope": 0.0005,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "ten-years"
+      ],
+      "least_g": 0.46884796244729815,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.30000000000000004,
+      "right_wing_slope": 0.1,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "rho-near-plus-one"
+      ],
+      "least_g": 0.2485410746078907,
+      "least_g_at": 2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.0010000000000000009,
+      "right_wing_slope": 0.199,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    },
+    {
+      "labels": [
+        "rho-near-minus-one"
+      ],
+      "least_g": 0.2485410746078907,
+      "least_g_at": -2.5,
+      "negative_stretches": [],
+      "left_wing_slope": 0.199,
+      "right_wing_slope": 0.0010000000000000009,
+      "left_wing_too_steep": false,
+      "right_wing_too_steep": false,
+      "verdict": "noneFound"
+    }
+  ],
+  "surfaces": [
+    {
+      "label": "reference",
+      "slices": [
+        {
+          "slice": "skew-91d"
+        },
+        {
+          "slice": "skew-182d"
+        },
+        {
+          "slice": "skew-365d"
+        },
+        {
+          "slice": "skew-730d"
+        }
+      ]
+    },
+    {
+      "label": "fitted",
+      "fitted": true
+    },
+    {
+      "label": "crosses near the money",
+      "slices": [
+        {
+          "a": 0.02,
+          "b": 0.1,
+          "rho": -0.3,
+          "m": 0.0,
+          "sigma": 0.1,
+          "expiry_years": 0.5
+        },
+        {
+          "a": 0.025,
+          "b": 0.1,
+          "rho": -0.3,
+          "m": 0.0,
+          "sigma": 0.02,
+          "expiry_years": 1.0
+        }
+      ]
+    },
+    {
+      "label": "a later wing flatter, nothing on the range",
+      "slices": [
+        {
+          "a": 0.01,
+          "b": 0.05,
+          "rho": 0.0,
+          "m": 0.1,
+          "sigma": 0.1,
+          "expiry_years": 0.5
+        },
+        {
+          "a": 0.2,
+          "b": 0.04,
+          "rho": 0.0,
+          "m": 0.1,
+          "sigma": 0.1,
+          "expiry_years": 1.0
+        }
+      ]
+    },
+    {
+      "label": "later lower everywhere",
+      "slices": [
+        {
+          "slice": "skew-365d",
+          "expiry_years": 0.5
+        },
+        {
+          "slice": "skew-182d",
+          "expiry_years": 1.0
+        }
+      ]
+    },
+    {
+      "label": "crosses and runs to the right end",
+      "slices": [
+        {
+          "a": 0.02,
+          "b": 0.1,
+          "rho": 0.5,
+          "m": 0.0,
+          "sigma": 0.1,
+          "expiry_years": 0.5
+        },
+        {
+          "a": 0.0313,
+          "b": 0.1,
+          "rho": -0.5,
+          "m": 0.0,
+          "sigma": 0.1,
+          "expiry_years": 1.0
+        }
+      ]
+    },
+    {
+      "label": "the same five numbers twice",
+      "slices": [
+        {
+          "a": 0.02,
+          "b": 0.08,
+          "rho": 0.0,
+          "m": 0.0,
+          "sigma": 0.15,
+          "expiry_years": 0.5
+        },
+        {
+          "a": 0.02,
+          "b": 0.08,
+          "rho": 0.0,
+          "m": 0.0,
+          "sigma": 0.15,
+          "expiry_years": 1.0
+        }
+      ]
+    }
+  ],
+  "calendar_scans": [
+    {
+      "surface": "reference",
+      "pairs": [
+        {
+          "least_gap": 0.005094346615,
+          "least_gap_at": 0.25,
+          "tolerance": 1e-09,
+          "negative_stretches": [],
+          "later_left_wing_flatter": false,
+          "later_right_wing_flatter": false
+        },
+        {
+          "least_gap": 0.007353860947,
+          "least_gap_at": 1.72,
+          "tolerance": 1e-09,
+          "negative_stretches": [],
+          "later_left_wing_flatter": false,
+          "later_right_wing_flatter": false
+        },
+        {
+          "least_gap": 0.02199557783,
+          "least_gap_at": 0.915,
+          "tolerance": 1e-09,
+          "negative_stretches": [],
+          "later_left_wing_flatter": false,
+          "later_right_wing_flatter": false
+        }
+      ],
+      "verdict": "noneFound"
+    },
+    {
+      "surface": "fitted",
+      "pairs": [
+        {
+          "least_gap": 0.00509,
+          "least_gap_at": 0.4975,
+          "tolerance": 5e-06,
+          "negative_stretches": [],
+          "later_left_wing_flatter": false,
+          "later_right_wing_flatter": false
+        },
+        {
+          "least_gap": 0.0113,
+          "least_gap_at": 0.4625,
+          "tolerance": 5e-05,
+          "negative_stretches": [],
+          "later_left_wing_flatter": false,
+          "later_right_wing_flatter": false
+        },
+        {
+          "least_gap": 0.0217,
+          "least_gap_at": 0.895,
+          "tolerance": 5e-05,
+          "negative_stretches": [],
+          "later_left_wing_flatter": false,
+          "later_right_wing_flatter": false
+        }
+      ],
+      "verdict": "noneFound"
+    },
+    {
+      "surface": "crosses near the money",
+      "pairs": [
+        {
+          "least_gap": -0.003,
+          "least_gap_at": 0.0,
+          "tolerance": 1e-09,
+          "negative_stretches": [
+            {
+              "lower": -0.068124885321,
+              "upper": 0.068124885321,
+              "lower_is_range_end": false,
+              "upper_is_range_end": false
+            }
+          ],
+          "later_left_wing_flatter": false,
+          "later_right_wing_flatter": false
+        }
+      ],
+      "verdict": "slicesCross"
+    },
+    {
+      "surface": "a later wing flatter, nothing on the range",
+      "pairs": [
+        {
+          "least_gap": 0.163980776338,
+          "least_gap_at": -2.5,
+          "tolerance": 1e-09,
+          "negative_stretches": [],
+          "later_left_wing_flatter": true,
+          "later_right_wing_flatter": true
+        }
+      ],
+      "verdict": "laterWingFlatter"
+    },
+    {
+      "surface": "later lower everywhere",
+      "pairs": [
+        {
+          "least_gap": -0.071325829704,
+          "least_gap_at": -2.5,
+          "tolerance": 1e-09,
+          "negative_stretches": [
+            {
+              "lower": -2.5,
+              "upper": 2.5,
+              "lower_is_range_end": true,
+              "upper_is_range_end": true
+            }
+          ],
+          "later_left_wing_flatter": true,
+          "later_right_wing_flatter": true
+        }
+      ],
+      "verdict": "laterWingFlatter"
+    },
+    {
+      "surface": "crosses and runs to the right end",
+      "pairs": [
+        {
+          "least_gap": -0.2387,
+          "least_gap_at": 2.5,
+          "tolerance": 1e-09,
+          "negative_stretches": [
+            {
+              "lower": 0.113,
+              "upper": 2.5,
+              "lower_is_range_end": false,
+              "upper_is_range_end": true
+            }
+          ],
+          "later_left_wing_flatter": false,
+          "later_right_wing_flatter": true
+        }
+      ],
+      "verdict": "laterWingFlatter"
+    },
+    {
+      "surface": "the same five numbers twice",
+      "pairs": [
+        {
+          "least_gap": 0.0,
+          "least_gap_at": -2.5,
+          "tolerance": 1e-09,
+          "negative_stretches": [],
+          "later_left_wing_flatter": false,
+          "later_right_wing_flatter": false
+        }
+      ],
+      "verdict": "noneFound"
+    }
+  ],
+  "join": {
+    "surface": "reference",
+    "tolerance": 1e-12,
+    "points": [
+      {
+        "expiry_days": 136,
+        "expiry_years": 0.3726027397260274,
+        "k": -0.3,
+        "total_variance": 0.022081502429541967,
+        "vol": 0.24343963478687644,
+        "slope": -0.04659882502147612,
+        "curvature": 0.004942860466869597,
+        "g": 0.4448598151388984,
+        "density": 0.180307402781761
+      },
+      {
+        "expiry_days": 136,
+        "expiry_years": 0.3726027397260274,
+        "k": 0.0,
+        "total_variance": 0.009142292311778407,
+        "vol": 0.15664066910962543,
+        "slope": -0.029682635824101147,
+        "curvature": 0.2823989211503927,
+        "g": 1.1170514525105053,
+        "density": 4.655425552416923
+      },
+      {
+        "expiry_days": 136,
+        "expiry_years": 0.3726027397260274,
+        "k": 0.25,
+        "total_variance": 0.008053128121697763,
+        "vol": 0.1470141991046444,
+        "slope": 0.005351244041239414,
+        "curvature": 0.016464494755550785,
+        "g": 0.8481175674354318,
+        "density": 0.06861023731562543
+      },
+      {
+        "expiry_days": 273,
+        "expiry_years": 0.7479452054794521,
+        "k": -0.3,
+        "total_variance": 0.0435432131328446,
+        "vol": 0.24128223403239624,
+        "slope": -0.06903328342438211,
+        "curvature": 0.008784093874484422,
+        "g": 0.5576671669331615,
+        "density": 0.43830958294443484
+      },
+      {
+        "expiry_days": 273,
+        "expiry_years": 0.7479452054794521,
+        "k": 0.0,
+        "total_variance": 0.024002494114944255,
+        "vol": 0.1791402989571487,
+        "slope": -0.054265942659794314,
+        "curvature": 0.17805421616832298,
+        "g": 1.0581713237859902,
+        "density": 2.71665725290727
+      },
+      {
+        "expiry_days": 273,
+        "expiry_years": 0.7479452054794521,
+        "k": 0.25,
+        "total_variance": 0.01658476518040169,
+        "vol": 0.14890859711964738,
+        "slope": -0.00922288255291195,
+        "curvature": 0.1251845288906221,
+        "g": 1.2051632370652976,
+        "density": 0.4995634605393533
+      },
+      {
+        "expiry_days": 547,
+        "expiry_years": 1.4986301369863013,
+        "k": -0.3,
+        "total_variance": 0.08249917741128965,
+        "vol": 0.23462677879834676,
+        "slope": -0.08885579972606704,
+        "curvature": 0.01540828633497602,
+        "g": 0.6862707732310364,
+        "density": 0.6352666466587922
+      },
+      {
+        "expiry_days": 547,
+        "expiry_years": 1.4986301369863013,
+        "k": 0.0,
+        "total_variance": 0.056977370957121326,
+        "vol": 0.19498624335926584,
+        "slope": -0.07887267437286574,
+        "curvature": 0.06759349058332595,
+        "g": 1.0061124590967145,
+        "density": 1.6695993618853386
+      },
+      {
+        "expiry_days": 547,
+        "expiry_years": 1.4986301369863013,
+        "k": 0.25,
+        "total_variance": 0.04088205620566132,
+        "vol": 0.16516542322584293,
+        "slope": -0.04419957415386323,
+        "curvature": 0.17911679286466956,
+        "g": 1.366040630682584,
+        "density": 1.1018666490077393
+      }
+    ]
+  },
+  "butterfly_between_expiries": {
+    "surface": "reference",
+    "points": [
+      {
+        "expiry_days": 136,
+        "expiry_years": 0.3726027397260274,
+        "least_g": 0.276471647936,
+        "least_g_at": -2.5,
+        "negative_stretches": [],
+        "verdict": "noneFound"
+      },
+      {
+        "expiry_days": 273,
+        "expiry_years": 0.7479452054794521,
+        "least_g": 0.300539163346,
+        "least_g_at": -2.5,
+        "negative_stretches": [],
+        "verdict": "noneFound"
+      },
+      {
+        "expiry_days": 547,
+        "expiry_years": 1.4986301369863013,
+        "least_g": 0.339821109934,
+        "least_g_at": -2.5,
+        "negative_stretches": [],
+        "verdict": "noneFound"
+      }
+    ]
+  },
+  "fit_refusals": {
+    "cut_short": {
+      "market_expiry_days": 365,
+      "search": {
+        "max_evaluations": 3
+      },
+      "message": "ran out of evaluations before it converged"
+    },
+    "below_floor": {
+      "expiry_years": 1.0,
+      "quotes": [
+        {
+          "k": 0.0,
+          "vol": 0.1
+        },
+        {
+          "k": 0.05,
+          "vol": 0.24494897427831783
+        },
+        {
+          "k": 0.1,
+          "vol": 0.33166247903553997
+        },
+        {
+          "k": 0.15000000000000002,
+          "vol": 0.4
+        },
+        {
+          "k": 0.2,
+          "vol": 0.45825756949558405
+        },
+        {
+          "k": 0.25,
+          "vol": 0.5099019513592785
+        },
+        {
+          "k": 0.30000000000000004,
+          "vol": 0.5567764362830022
+        },
+        {
+          "k": 0.35000000000000003,
+          "vol": 0.6000000000000001
+        },
+        {
+          "k": 0.4,
+          "vol": 0.6403124237432849
+        }
+      ],
+      "min_a": [
+        -1.0,
+        -0.05,
+        -0.001
+      ],
+      "message": "the best fit is not a valid slice: svi: the least total variance a + b sigma sqrt(1 - rho^2) must be above zero"
+    }
+  },
+  "refusal_numbers": {
+    "outside": [
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.3
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.3333333333333333
+          }
+        ],
+        "expiry_years": 0.1,
+        "message": "svi surface: expiry_years 0.10000000000000001 is outside the surface, whose expiries run from 0.29999999999999999 to 0.33333333333333331"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1e-05
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1e+20
+          }
+        ],
+        "expiry_years": 1e+21,
+        "message": "svi surface: expiry_years 1e+21 is outside the surface, whose expiries run from 1.0000000000000001e-05 to 1e+20"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.5
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1e+16
+          }
+        ],
+        "expiry_years": 1e+17,
+        "message": "svi surface: expiry_years 1e+17 is outside the surface, whose expiries run from 0.5 to 10000000000000000"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.0001
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.75
+          }
+        ],
+        "expiry_years": 9e-05,
+        "message": "svi surface: expiry_years 9.0000000000000006e-05 is outside the surface, whose expiries run from 0.0001 to 0.75"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.5
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.0
+          }
+        ],
+        "expiry_years": -0.1,
+        "message": "svi surface: expiry_years -0.10000000000000001 is outside the surface, whose expiries run from 0.5 to 1"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 2.2250738585072014e-308
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.7976931348623157e+308
+          }
+        ],
+        "expiry_years": -5e-324,
+        "message": "svi surface: expiry_years -4.9406564584124654e-324 is outside the surface, whose expiries run from 2.2250738585072014e-308 to 1.7976931348623157e+308"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 5e-324
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.75
+          }
+        ],
+        "expiry_years": -1.7976931348623157e+308,
+        "message": "svi surface: expiry_years -1.7976931348623157e+308 is outside the surface, whose expiries run from 4.9406564584124654e-324 to 0.75"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.5
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.0
+          }
+        ],
+        "expiry_years": -0.0,
+        "message": "svi surface: expiry_years -0 is outside the surface, whose expiries run from 0.5 to 1"
+      }
+    ],
+    "not_ascending": [
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.30000000000000004
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.1
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 1's, 0.10000000000000001, is not above slice 0's, 0.30000000000000004"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1e-05
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 2.5e-07
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 1's, 2.4999999999999999e-07, is not above slice 0's, 1.0000000000000001e-05"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.7976931348623157e+308
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 5e-324
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 1's, 4.9406564584124654e-324, is not above slice 0's, 1.7976931348623157e+308"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 5e-324
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 5e-324
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 1's, 4.9406564584124654e-324, is not above slice 0's, 4.9406564584124654e-324"
+      },
+      {
+        "slices": [
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.5
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 1.0
+          },
+          {
+            "slice": "skew-365d",
+            "expiry_years": 0.6666666666666666
+          }
+        ],
+        "message": "svi surface: the expiries must be strictly ascending, and slice 2's, 0.66666666666666663, is not above slice 1's, 1"
+      }
+    ]
+  }
+}

@@ -89,10 +89,12 @@ TEST_SUITE("american")
     TEST_CASE("the american file is the one these tests were written against")
     {
         const auto& file = touchstone::testing::american_file();
-        MESSAGE("american file " << file.path << "\n    schema  " << file.schema
-                                 << "\n    oracle  QuantLib " << file.oracle_version << "\n    engine  "
-                                 << file.engine << "\n    worst lattice spread  "
-                                 << std::scientific << std::setprecision(3) << file.worst_spread);
+        std::ostringstream report;
+        report << "american file " << file.path << "\n    schema  " << file.schema
+               << "\n    oracle  QuantLib " << file.oracle_version << "\n    engine  " << file.engine
+               << "\n    worst lattice spread  " << std::scientific << std::setprecision(3)
+               << file.worst_spread;
+        MESSAGE(report.str());
         CHECK(file.schema == "touchstone/golden/american_vanilla@1");
         CHECK(file.cases.size() == file.declared_cases);
         CHECK(file.cases.size() == 864u);
@@ -195,12 +197,11 @@ TEST_SUITE("american")
             }
         }
 
-        MESSAGE("calls at a negative rate worth more than European: " << found
-                                                                      << " rows; largest premium "
-                                                                      << std::fixed
-                                                                      << std::setprecision(4)
-                                                                      << largest_premium
-                                                                      << "\n    at " << largest_at);
+        std::ostringstream report;
+        report << "calls at a negative rate worth more than European: " << found
+               << " rows; largest premium " << std::fixed << std::setprecision(4) << largest_premium
+               << "\n    at " << largest_at;
+        MESSAGE(report.str());
         CHECK(found > 20u);
     }
 
@@ -277,13 +278,14 @@ TEST_SUITE("american")
             }
         }
 
-        MESSAGE("bounds over " << rows << " rows"
-                               << "\n    worst shortfall against European   " << std::scientific
-                               << std::setprecision(3) << worst_below_european.value() << "\n    worst "
-                               << "shortfall against intrinsic  " << worst_below_intrinsic
-                               << "\n    " << with_premium
-                               << " rows carry a material early-exercise premium"
-                               << "\n    worst at " << worst_below_european.at());
+        std::ostringstream report;
+        report << "bounds over " << rows << " rows"
+               << "\n    worst shortfall against European   " << std::scientific
+               << std::setprecision(3) << worst_below_european.value() << "\n    worst "
+               << "shortfall against intrinsic  " << worst_below_intrinsic << "\n    "
+               << with_premium << " rows carry a material early-exercise premium"
+               << "\n    worst at " << worst_below_european.at();
+        MESSAGE(report.str());
 
         // The shortfall allowance is the European grid's own error, not slack:
         // both numbers here are grid values, and the grid is accurate to about
@@ -348,12 +350,11 @@ TEST_SUITE("american")
             worst_high = std::max(worst_high, (difference - high) / scale);
         }
 
-        MESSAGE("American put-call bounds over " << pairs << " grid-priced pairs with r >= 0"
-                                                 << "\n    worst breach of the lower bound "
-                                                 << std::scientific << std::setprecision(3)
-                                                 << worst_low
-                                                 << "\n    worst breach of the upper bound "
-                                                 << worst_high);
+        std::ostringstream report;
+        report << "American put-call bounds over " << pairs << " grid-priced pairs with r >= 0"
+               << "\n    worst breach of the lower bound " << std::scientific << std::setprecision(3)
+               << worst_low << "\n    worst breach of the upper bound " << worst_high;
+        MESSAGE(report.str());
         CHECK(pairs > 50u / sweep_scale);
         CHECK(pairs > 4u);
         CHECK(worst_low <= 3e-5);

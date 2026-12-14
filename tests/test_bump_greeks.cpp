@@ -295,9 +295,11 @@ TEST_SUITE("bump-greeks")
         const double wide_gamma = relative(bumped.gamma, analytic.gamma);
         const double fine_delta = relative(too_fine.delta, analytic.delta);
         const double wide_delta = relative(bumped.delta, analytic.delta);
-        MESSAGE("off the grid, default bumps vs wide bumps"
-                << "\n    gamma  " << std::scientific << std::setprecision(3) << fine_gamma
-                << " vs " << wide_gamma << "\n    delta  " << fine_delta << " vs " << wide_delta);
+        std::ostringstream off_the_grid;
+        off_the_grid << "off the grid, default bumps vs wide bumps"
+                     << "\n    gamma  " << std::scientific << std::setprecision(3) << fine_gamma
+                     << " vs " << wide_gamma << "\n    delta  " << fine_delta << " vs " << wide_delta;
+        MESSAGE(off_the_grid.str());
         CHECK(fine_gamma > wide_gamma * 50.0);
         // Delta, on the same two bump sizes, moves by less than a factor of ten:
         // the claim is about the second difference, and asserting it for the first

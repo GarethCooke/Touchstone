@@ -1,4 +1,4 @@
-// Times the library's five entry points, each at its default settings, on one
+// Times nine of the library's entry points, each at its default settings, on one
 // option in one market, and prints every measurement it takes.
 //
 //   touchstone_timing [rounds]
@@ -9,6 +9,15 @@
 // `bump_greeks` is the overload over the closed form. Nothing else is set:
 // `monte_carlo` runs `MonteCarloSettings{}` and `crank_nicolson` runs
 // `PdeSettings{}`.
+//
+// The volatility surface's four are timed on inputs formed here, since this
+// program reads no file. A surface of four slices, at 91, 182, 365 and 730 days
+// over 365, whose five numbers are the generated market's fits rounded to a few
+// digits; nothing depends on their being those. `fit_svi_slice` fits quotes that
+// are the one-year slice exactly: its volatility at strikes 50 to 160 in steps of
+// 5, the one-year grid of the generated market, at the market's forward.
+// `butterfly_test` scans that slice; `calendar_test` scans the four;
+// `price` prices the option from the four, at the one-year slice's expiry.
 //
 // The fastest of the five takes less time than a clock read resolves, so calls
 // are timed in batches: as many calls in a row as take at least
@@ -28,6 +37,9 @@
 #include <touchstone/implied_vol.hpp>
 #include <touchstone/monte_carlo.hpp>
 #include <touchstone/pde.hpp>
+#include <touchstone/svi.hpp>
+#include <touchstone/svi_fit.hpp>
+#include <touchstone/svi_surface.hpp>
 
 #include <algorithm>
 #include <array>
@@ -128,7 +140,21 @@ int main(int argc, char** argv)
     const touchstone::QuotedMarket quoted = touchstone::QuotedMarket::of(market);
     const double target = touchstone::price(option, market);
 
-    std::array<EntryPoint, 5> entries{
+    const touchstone::SviSurface surface{{
+        {0.0046, 0.0144, -0.999, 0.11, 0.047, 91.0 / 365.0},
+        {0.0094, 0.025, -0.981, 0.138, 0.079, 182.0 / 365.0},
+        {0.0165, 0.0433, -0.812, 0.217, 0.18, 365.0 / 365.0},
+        {0.0245, 0.0658, -0.674, 0.394, 0.408, 730.0 / 365.0},
+    }};
+    const touchstone::SviSlice& one_year = surface.slices[2];
+    const double forward = touchstone::forward(quoted, one_year.expiry_years);
+    std::vector<touchstone::SviQuote> quotes;
+    for (double strike = 50.0; strike <= 160.0; strike += 5.0) {
+        const double k = touchstone::log_strike_over_forward(strike, forward);
+        quotes.push_back(touchstone::SviQuote{k, touchstone::vol(one_year, k)});
+    }
+
+    std::array<EntryPoint, 9> entries{
         entry_point("price_and_greeks",
                     [&] { return touchstone::price_and_greeks(option, market).price; }),
         entry_point("implied_vol",
@@ -137,12 +163,23 @@ int main(int argc, char** argv)
         entry_point("monte_carlo", [&] { return touchstone::monte_carlo(option, market).price; }),
         entry_point("crank_nicolson",
                     [&] { return touchstone::crank_nicolson(option, market).price; }),
+        entry_point("fit_svi_slice",
+                    [&] { return touchstone::fit_svi_slice(quotes, one_year.expiry_years).report.max_error; }),
+        entry_point("butterfly_test",
+                    [&] { return touchstone::butterfly_test(one_year).least_g; }),
+        entry_point("calendar_test",
+                    [&] { return touchstone::calendar_test(surface).pairs.front().least_gap; }),
+        entry_point("surface_price",
+                    [&] { return touchstone::price(option, quoted, surface); }),
     };
 
     std::printf("touchstone_timing: %zu rounds of %zu batches, each batch at least %.0f ms\n",
                 rounds, batches_per_round, batch_target_ms);
-    std::printf("call K=100 T=1; S=100 sigma=0.2 r=0.05 q=0.02; implied_vol target %.17g\n\n",
+    std::printf("call K=100 T=1; S=100 sigma=0.2 r=0.05 q=0.02; implied_vol target %.17g\n",
                 target);
+    std::printf("surface of four slices at 91, 182, 365 and 730 days; fit of %zu quotes of the "
+                "one-year slice\n\n",
+                quotes.size());
 
     for (EntryPoint& entry : entries) {
         calibrate(entry);

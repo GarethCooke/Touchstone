@@ -1,9 +1,10 @@
 # Touchstone
 
 A C++20 pricing and risk library for European vanilla options, with one underlying's
-volatility surface. Version 1.1.0 is the latest release: complete for its v1 scope, and built
-for the browser as a WebAssembly module. The volatility surface is in the repository on top of
-it, and in no release until the next.
+volatility surface, built for the browser as a WebAssembly module. Version 1.2.0 carries the
+surface in the library and in the module, which refuses an input the library rejects as a
+`RangeError`, an argument of the wrong shape as a `TypeError`, and a result the library will
+not return as a plain `Error`.
 
 It prices European calls and puts on one underlying, with a constant rate and volatility and
 a dividend yield, three ways, independent in method though not in every line
@@ -44,7 +45,10 @@ And one underlying's volatility surface, as raw SVI slices:
   priced from the surface, which reprices each of the generated market's 81 quotes within
   0.02 in price, on a spot of 100.
 
-The surface is not yet in the WebAssembly module.
+The WebAssembly module carries the surface too, held to the same reference file, to a
+committed record of the native library's own fit within 1e-8 in volatility at every quote,
+to the 81 quotes' prices within 0.02, and to the native tests' known answers for the two
+tests and the join.
 
 Touchstone is one half of a pair. The other half is
 [touchstone.garethcooke.com](https://touchstone.garethcooke.com), a tutorial for developers who work
@@ -53,11 +57,12 @@ to WebAssembly. The organising thesis of both: linear products are priced by dis
 no-arbitrage; only nonlinear payoffs need stochastic calculus.
 
 **[`ARCHITECTURE.md`](ARCHITECTURE.md)** describes how the library is built, what it holds
-itself to, what it does not claim, one machine's timings of its five entry points, and its
+itself to, what it does not claim, one machine's timings of nine entry points, and its
 history. Every claim in it is numbered against the test or file that holds it in
 [`docs/evidence/T5/claims.md`](docs/evidence/T5/claims.md); those 1.1.0 added or changed in
-[`docs/evidence/T6/claims.md`](docs/evidence/T6/claims.md); and those the volatility surface
-added or changed in [`docs/evidence/T8/claims.md`](docs/evidence/T8/claims.md).
+[`docs/evidence/T6/claims.md`](docs/evidence/T6/claims.md); those the volatility surface
+added or changed in [`docs/evidence/T8/claims.md`](docs/evidence/T8/claims.md); and those
+1.2.0 added or changed in [`docs/evidence/T9/claims.md`](docs/evidence/T9/claims.md).
 
 ## Governance
 
@@ -127,7 +132,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-`build/bench/touchstone_timing` times the five entry points; `ARCHITECTURE.md` gives what
+`build/bench/touchstone_timing` times nine entry points; `ARCHITECTURE.md` gives what
 it printed on one machine, with the machine.
 
 One ctest entry per suite, and one that runs them all. The whole suite takes a few minutes,
@@ -176,21 +181,31 @@ The module exports the tutorial's `PricingBackend` — `uniforms`, `normals`, `b
 and beyond it `monteCarlo`, `crankNicolson`, `crankNicolsonSurface`, `bumpGreeks`, `payoff`
 (at many spots), `normCdf`, `normPdf`, `gbmPaths` (a sample stepped from the normals it is
 given), `priceAndGreeksAt` (the closed form at many points), `impliedVolNewtonBrent` (Newton,
-then Brent), `defaults()` and `version`. An array argument is a `Float64Array` or a plain
-array of numbers, and costs its own length even when it is a slice of a larger array.
+then Brent), `defaults()` and `version`. For the volatility surface it exports `forward`,
+`logStrikeOverForward`, `sviSlice` (a slice's total variance, slope, curvature, volatility,
+`g` and density at many `k`), `sviButterflyTest`, `sviFit` (one expiry's quotes fitted to a
+slice, with every setting of the fit), `sviSurface` (the same six at one expiry),
+`sviSurfaceButterflyTest`, `sviCalendarTest` and `priceFromSurface`. An array argument is a
+`Float64Array` or a plain array of numbers, and costs its own length even when it is a slice
+of a larger array. An input the library refuses is a `RangeError`, an argument of the wrong
+shape a `TypeError` naming the field, and a result the library will not return — a fit whose
+search ran out of evaluations, or whose best answer is not a slice — a plain `Error`, each with
+the library's reason.
 
 ```bash
 source <emsdk>/emsdk_env.sh            # Emscripten 6.0.13, the version CI builds with
 wasm/build.sh                          # build-wasm/: with and without exception catching, sizes
 node --test wasm/smoke.test.mjs        # load it in Node and hold it to the fixtures
-node wasm/timing.mjs                   # the closed form through the module, one machine's numbers
+node wasm/timing.mjs                   # the closed form and the surface's redraws, one machine's numbers
 ```
 
 The smoke test reproduces the RNG fixture, the golden file, the path fixture with its
 samples and page 2.11's solver trace through the module, checks the Monte Carlo, the grid and
 bump Greeks against the closed form, holds the closed form at many points to the closed form
-at each and the second solver to the golden file's price round trip, and makes five hundred
-thousand refused calls before checking the fixtures again.
+at each and the second solver to the golden file's price round trip, holds the surface to the
+slice's reference file, the record of the native fit, the quotes' prices and the native tests'
+known answers, and makes six hundred thousand refused calls before checking the fixtures
+again.
 
 ## The Python side
 

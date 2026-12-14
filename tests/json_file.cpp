@@ -1,5 +1,6 @@
 #include "json_file.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <fstream>
@@ -74,6 +75,58 @@ nlohmann::json read_python_json(const std::string& path, const char* what)
         }
     }
     return nlohmann::json::parse(json);
+}
+
+namespace {
+
+/// `value`, whose first line is already indented by `indent`.
+void write_value(std::ostream& out, const nlohmann::ordered_json& value, std::size_t indent)
+{
+    const auto compact = [](const nlohmann::ordered_json& v) { return v.dump(-1, ' ', true); };
+    const std::string inner(indent + 2, ' ');
+    if (value.is_object() && !value.empty()) {
+        out << "{\n";
+        const char* separator = "";
+        for (const auto& [key, item] : value.items()) {
+            out << separator << inner << compact(key) << ": ";
+            write_value(out, item, indent + 2);
+            separator = ",\n";
+        }
+        out << '\n' << std::string(indent, ' ') << '}';
+    } else if (value.is_array() && !value.empty()) {
+        const bool rows = std::all_of(value.begin(), value.end(),
+                                      [](const nlohmann::ordered_json& v) { return v.is_object(); });
+        out << "[\n";
+        const char* separator = "";
+        for (const auto& item : value) {
+            out << separator << inner;
+            if (rows) {
+                out << compact(item);
+            } else {
+                write_value(out, item, indent + 2);
+            }
+            separator = ",\n";
+        }
+        out << '\n' << std::string(indent, ' ') << ']';
+    } else {
+        out << compact(value);
+    }
+}
+
+}  // namespace
+
+void write_json(const std::string& path, const nlohmann::ordered_json& document)
+{
+    // Binary, so that every platform writes the same line ends.
+    std::ofstream stream(path, std::ios::binary);
+    if (!stream) {
+        throw std::runtime_error("cannot open '" + path + "' to write");
+    }
+    write_value(stream, document, 0);
+    stream << '\n';
+    if (!stream) {
+        throw std::runtime_error("could not write '" + path + "'");
+    }
 }
 
 std::string require_schema(const nlohmann::json& document, const char* expected, const char* what)

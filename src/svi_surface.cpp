@@ -6,8 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <iomanip>
-#include <sstream>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -17,12 +16,29 @@ namespace touchstone {
 namespace {
 
 /// A double in a refusal's message, to as many digits as it takes to tell it from
-/// its neighbours.
+/// its neighbours: C's `%.17g`, which is also what a stream at a precision of 17
+/// writes in the classic locale.
+///
+/// Not a stream: a `std::ostringstream` brings iostreams and locales into every
+/// program that links the library, the WebAssembly module among them, for one
+/// number in a message. `std::to_chars` would bring large tables of its own.
+/// `snprintf` is already linked for `std::to_string`.
+///
+/// The text depends on the C locale, as `std::to_string`'s does: a program that
+/// sets `LC_NUMERIC` to a locale whose decimal point is not '.' gets its point
+/// here.
 [[nodiscard]] std::string number(double value)
 {
-    std::ostringstream out;
-    out << std::setprecision(17) << value;
-    return out.str();
+    // Measured, then written. In the C locale the text is at most 24 characters
+    // (a sign, seventeen digits, the point and an exponent of "e-324"), but the
+    // point is the locale's, and C does not limit it to one byte. The null
+    // `snprintf` writes after the text lands on the string's own terminator.
+    const auto write = [value](char* to, std::size_t size) {
+        return std::snprintf(to, size, "%.17g", value);
+    };
+    std::string text(static_cast<std::size_t>(write(nullptr, 0)), '\0');
+    write(text.data(), text.size() + 1);
+    return text;
 }
 
 /// Where an expiry sits on a surface `require_valid` has accepted: at a slice's
