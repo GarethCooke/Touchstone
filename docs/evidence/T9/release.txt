@@ -1,0 +1,391 @@
+T9 · the release's files, downloaded and run
+=================================================
+
+ROADMAP's first exit criterion for T9: "the release's files, downloaded, pass the smoke test".
+Checked on 2026-12-14, after the owner merged pull request 16 and tagged v1.2.0, by the session
+orchestrating v2 (claude-fable-5-2), on a Linux machine of its own with Node 22.23.5. That
+machine cannot build the module: what ran here is what the release attached.
+
+1. The release
+--------------
+
+Tag v1.2.0, an annotated tag ("Touchstone 1.2.0") on 536ca72543b0fe29099277cc6196e02969510787,
+"Merge pull request #16 from GarethCooke/m/T9". That commit's parents are
+11ae70285fc55f99168723c19f7a61f32ecad15e (main before) and
+d8c8fadb39e18b507b17316672850a148d6ee5fa (m/T9's head), and its tree is d8c8fad's,
+5779837376331bf179f1da44f14140aa4bd5250a.
+
+The release workflow's run 49183676726 on the tag passed: wasm / build and smoke test, wasm /
+the release's files, downloaded, and release. The release "Touchstone v1.2.0" was published at
+2026-12-14T00:17:21Z with five files.
+
+2. The five files, as downloaded
+--------------------------------
+
+From https://github.com/GarethCooke/touchstone/releases/download/v1.2.0/<file>:
+
+  bytes   sha256                                                            file
+  163     949bfc85003ddae29761c40bc1433845aeff1f6fd4a116b7dfd31ad9d6cd53c8  SHA256SUMS
+  1566    9ab1a5f68805b5090a02c76c866220775e86a3eed696965e3dda7f62ee089efd  THIRD-PARTY-NOTICES.md
+  405     cb76e248fac5468bcc4260abcb10844b009366b1986081fbbed7e7534130e691  size.txt
+  29189   0ca557874536783e2c987f548c39f163cdb9fb66316770107813d142eae204e2  touchstone.mjs
+  275050  1e68d8891e925c3317ff23dd6c77374a00e1951b2f31c0037929b44ffba9344b  touchstone.wasm
+
+sha256sum -c SHA256SUMS:
+
+  touchstone.mjs: OK
+  touchstone.wasm: OK
+
+The two built files are byte for byte those CI built in run 49127823523 on 78be53e, whose two
+sums build.txt section 5 records; from 78be53e to the tag only the evidence pack and a brief
+changed. THIRD-PARTY-NOTICES.md is byte for byte the tag's. The two built files total 304,239
+bytes. size.txt, whole:
+
+  emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.13 (e13ee988ce3d87a738dd8f3661d02223308c412a), -O3; bytes
+
+                                 .wasm      .mjs     total gzip -9 total
+  catching on (shipped)         275050     29189    304239         93013
+  catching off                  212077     29792    241869         82075
+
+  budget                                            500000
+
+3. The tag's smoke test on the downloaded files
+-----------------------------------------------
+
+In a checkout of v1.2.0, with the downloaded touchstone.mjs and touchstone.wasm side by side:
+
+  TOUCHSTONE_WASM=<the downloaded touchstone.mjs> node --test wasm/smoke.test.mjs
+
+35 tests, 35 passed, in 20 seconds. Each of the 22 lines of figures it prints is, character for
+character, a line tests.txt records for the build at this branch's head. The output, whole:
+
+  TAP version 13
+  # \# rng: 3 seeds x 10; uniforms exact; worst normal difference 0
+  # \# golden 'one-day-atm': price 0.4203523730423484 against 0.4203523730423497; worst of seven 6.166047049073064e-14
+  # \# golden cases: 7200 rows, worst scaled error 2.8411776910306267e-13 (tolerance 1e-10)
+  # \# golden edge_cases: 34 rows, worst scaled error 1.6188939078176645e-11 (tolerance 1e-8)
+  # \# paths: 3 Brownian, 10 GBM; worst scaled difference 0
+  # \# 2.11 trace: 4 iterates, worst difference 7.105427357601002e-15
+  # \# samples: 4; worst scaled difference 0
+  # \# priceAndGreeksAt: 382 sweeps of 7234 points, each identical to priceAndGreeks
+  # \# impliedVolNewtonBrent: 7234 rows solved (0 refused), worst scaled reprice 1.4761793927967528e-12; Newton 6910, Brent 0, exact 324; with one Newton step 982 of 1029 in Brent, worst 1.0738074132752819e-12
+  # \# svi cases: 451 rows in 11 calls, worst scaled error 2.220446049250313e-16 (tolerance 1e-12)
+  # \# svi edge_cases: 56 rows in 8 calls, worst scaled error 1.6653345369377348e-16 (tolerance 1e-12)
+  # \# sviFit: 81 quotes; against the record (g++ 13.3.0, Linux) worst 7.445144500906054e-11 and 4.595632208115319e-11 at 9 points between expiries, against 1e-8; against the quotes 0.0008210900339208904 (0.001); against QuantLib's fit 0.00000221859425350579 (0.0001); the five numbers, scaled, reported and not held: worst 1.3977191848368875e-8
+  # \# sviFit's report: maxError and rmsError against the record's, worst 5.2859550070394334e-11 against 1e-8; onLimit the record's at each of 4 expiries
+  # \# priceFromSurface: 81 quotes, worst difference in price 0.013489216484505295 against 0.02
+  # \# sviButterflyTest and sviSurfaceButterflyTest: 22 scans against the known answers, worst 3.229083667122268e-13 against 1e-9
+  # \# sviButterflyTest's wing slopes: 19 slices against the known answers, worst 0 against 1e-9
+  # \# sviCalendarTest: 7 surfaces, 11 pairs against the known answers, worst 5.153932836066133e-13 against 1e-9
+  # \# the join: 9 points, four numbers each, worst scaled error 5.551115123125783e-17 against 1e-12
+  # \# the join's g and density: 9 points, worst scaled error 6.538759490175865e-16 against 1e-12
+  # \# sviSurface at 18 slices' own expiries: each identical to sviSlice of the slice
+  # \# the surface's refusals: 13 texts, each whole
+  # \# survived 6 x 100000 refusals; the named golden row and the RNG fixture unchanged; then a 513 x 1026 surface
+  # Subtest: the module says which version of the library it is: the project's
+  ok 1 - the module says which version of the library it is: the project's
+    ---
+    duration_ms: 2.918859
+    type: 'test'
+    ...
+  # Subtest: the RNG fixture: uniforms to the bit, normals to 1e-12
+  ok 2 - the RNG fixture: uniforms to the bit, normals to 1e-12
+    ---
+    duration_ms: 4.029994
+    type: 'test'
+    ...
+  # Subtest: one golden price, and its Greeks, to the file's own tolerance
+  ok 3 - one golden price, and its Greeks, to the file's own tolerance
+    ---
+    duration_ms: 0.515491
+    type: 'test'
+    ...
+  # Subtest: every golden row, to the file's own tolerances
+  ok 4 - every golden row, to the file's own tolerances
+    ---
+    duration_ms: 110.848026
+    type: 'test'
+    ...
+  # Subtest: the path fixture, Brownian and GBM, to its own tolerance
+  ok 5 - the path fixture, Brownian and GBM, to its own tolerance
+    ---
+    duration_ms: 1.255678
+    type: 'test'
+    ...
+  # Subtest: page 2.11's committed trace, iterate by iterate
+  ok 6 - page 2.11's committed trace, iterate by iterate
+    ---
+    duration_ms: 1.316922
+    type: 'test'
+    ...
+  # Subtest: page 2.11's refusals come back with their status and no NaN
+  ok 7 - page 2.11's refusals come back with their status and no NaN
+    ---
+    duration_ms: 0.986314
+    type: 'test'
+    ...
+  # Subtest: no-arbitrage bounds are the price at zero volatility and its limit at infinity
+  ok 8 - no-arbitrage bounds are the price at zero volatility and its limit at infinity
+    ---
+    duration_ms: 0.187986
+    type: 'test'
+    ...
+  # Subtest: Monte Carlo: within three standard errors of the closed form, and the same from the same seed
+  ok 9 - Monte Carlo: within three standard errors of the closed form, and the same from the same seed
+    ---
+    duration_ms: 19.449338
+    type: 'test'
+    ...
+  # Subtest: the grid: European at the closed form, American above it, both at the payoff's floor
+  ok 10 - the grid: European at the closed form, American above it, both at the payoff's floor
+    ---
+    duration_ms: 11.852097
+    type: 'test'
+    ...
+  # Subtest: the grid's surface: every level read, today's the price
+  ok 11 - the grid's surface: every level read, today's the price
+    ---
+    duration_ms: 1.502788
+    type: 'test'
+    ...
+  # Subtest: bump Greeks over each pricer
+  ok 12 - bump Greeks over each pricer
+    ---
+    duration_ms: 26.135038
+    type: 'test'
+    ...
+  # Subtest: the library's defaults are the module's
+  ok 13 - the library's defaults are the module's
+    ---
+    duration_ms: 3.854213
+    type: 'test'
+    ...
+  # Subtest: the payoff at many spots, either direction, below zero included
+  ok 14 - the payoff at many spots, either direction, below zero included
+    ---
+    duration_ms: 0.454044
+    type: 'test'
+    ...
+  # Subtest: N(x) and the density, to the references and tolerances the native suite reads
+  ok 15 - N(x) and the density, to the references and tolerances the native suite reads
+    ---
+    duration_ms: 0.443905
+    type: 'test'
+    ...
+  # Subtest: a sample of paths: the fixture's samples, and path 0 is gbmPath's at the seed
+  ok 16 - a sample of paths: the fixture's samples, and path 0 is gbmPath's at the seed
+    ---
+    duration_ms: 0.749281
+    type: 'test'
+    ...
+  # Subtest: the closed form at many points is priceAndGreeks at each, over the golden file
+  ok 17 - the closed form at many points is priceAndGreeks at each, over the golden file
+    ---
+    duration_ms: 69.666474
+    type: 'test'
+    ...
+  # Subtest: Newton then Brent: the price round trip over the golden file, and Brent alone
+  ok 18 - Newton then Brent: the price round trip over the golden file, and Brent alone
+    ---
+    duration_ms: 134.569886
+    type: 'test'
+    ...
+  # Subtest: every volatility in the slice file, through logStrikeOverForward and sviSlice, to the file's own tolerance
+  ok 19 - every volatility in the slice file, through logStrikeOverForward and sviSlice, to the file's own tolerance
+    ---
+    duration_ms: 1.975821
+    type: 'test'
+    ...
+  # Subtest: the fit of each of the market's expiries: against the native library's record, the quotes and QuantLib's fit
+  ok 20 - the fit of each of the market's expiries: against the native library's record, the quotes and QuantLib's fit
+    ---
+    duration_ms: 17.845273
+    type: 'test'
+    ...
+  # Subtest: each of the market's quotes, repriced from the module's fitted surface
+  ok 21 - each of the market's quotes, repriced from the module's fitted surface
+    ---
+    duration_ms: 1.798019
+    type: 'test'
+    ...
+  # Subtest: the butterfly test's known answers, of slices and of a surface between expiries
+  ok 22 - the butterfly test's known answers, of slices and of a surface between expiries
+    ---
+    duration_ms: 3.79487
+    type: 'test'
+    ...
+  # Subtest: the calendar test's known answers, on surfaces that pass and surfaces built to fail
+  ok 23 - the calendar test's known answers, on surfaces that pass and surfaces built to fail
+    ---
+    duration_ms: 3.435382
+    type: 'test'
+    ...
+  # Subtest: the join's known answers, through sviSurface
+  ok 24 - the join's known answers, through sviSurface
+    ---
+    duration_ms: 0.599893
+    type: 'test'
+    ...
+  # Subtest: at a slice's expiry the surface is the slice, exactly; a surface of one slice is the slice
+  ok 25 - at a slice's expiry the surface is the slice, exactly; a surface of one slice is the slice
+    ---
+    duration_ms: 3.853781
+    type: 'test'
+    ...
+  # Subtest: settings in part, and in whole: the rest are the library's defaults
+  ok 26 - settings in part, and in whole: the rest are the library's defaults
+    ---
+    duration_ms: 11.07351
+    type: 'test'
+    ...
+  # Subtest: a result the library will not return is a plain Error with the library's reason
+  ok 27 - a result the library will not return is a plain Error with the library's reason
+    ---
+    duration_ms: 27.703069
+    type: 'test'
+    ...
+  # Subtest: the volatility surface's refusals: an input as a RangeError, a shape as a TypeError, each whole
+  ok 28 - the volatility surface's refusals: an input as a RangeError, a shape as a TypeError, each whole
+    ---
+    duration_ms: 1.767242
+    type: 'test'
+    ...
+  # Subtest: the numbers in the surface's refusals, to their whole text
+  ok 29 - the numbers in the surface's refusals, to their whole text
+    ---
+    duration_ms: 0.725933
+    type: 'test'
+    ...
+  # Subtest: a slice of a larger array is handed over as itself, and costs its own length
+  ok 30 - a slice of a larger array is handed over as itself, and costs its own length
+    ---
+    duration_ms: 11.645273
+    type: 'test'
+    ...
+  # Subtest: a getter on an array argument still throws before the module is entered
+  ok 31 - a getter on an array argument still throws before the module is entered
+    ---
+    duration_ms: 0.279573
+    type: 'test'
+    ...
+  # Subtest: an input the library rejects is a RangeError with the library's reason
+  ok 32 - an input the library rejects is a RangeError with the library's reason
+    ---
+    duration_ms: 0.977639
+    type: 'test'
+    ...
+  # Subtest: an argument of the wrong shape is a TypeError naming the field
+  ok 33 - an argument of the wrong shape is a TypeError naming the field
+    ---
+    duration_ms: 1.505861
+    type: 'test'
+    ...
+  # Subtest: a thrown getter on an argument reaches the caller as itself
+  ok 34 - a thrown getter on an argument reaches the caller as itself
+    ---
+    duration_ms: 0.213129
+    type: 'test'
+    ...
+  # Subtest: the module survives a hundred thousand refusals of each kind, and then still agrees with the fixtures
+  ok 35 - the module survives a hundred thousand refusals of each kind, and then still agrees with the fixtures
+    ---
+    duration_ms: 19004.8258
+    type: 'test'
+    ...
+  1..35
+  # tests 35
+  # suites 0
+  # pass 35
+  # fail 0
+  # cancelled 0
+  # skipped 0
+  # todo 0
+  # duration_ms 19841.639797
+
+4. A second look, not the smoke test's code
+-------------------------------------------
+
+A script of the session's own, run on the same downloaded files against the tag's golden/
+directory. It forms the market's forwards and k through the module, fits each expiry, and
+compares with the committed record, the quotes and their prices; reads every row of the slice
+file; runs both tests on the fitted surface; and makes five calls the module must refuse.
+
+  import { readFileSync } from 'node:fs'
+  import createTouchstone from './release/touchstone.mjs'
+  const t = await createTouchstone()
+  const J = (f) => JSON.parse(readFileSync(new URL('./golden/' + f, import.meta.url)))
+  console.log('version', t.version, '| exports', Object.keys(t).filter((k) => typeof t[k] === 'function' && !k.startsWith('_') && !k.startsWith('raw_')).length)
+  console.log('defaults keys', Object.keys(t.defaults()))
+  const market = J('heston_quotes_quantlib_2026-12-10.json'), record = J('svi_fit_touchstone.json'), slices = J('svi_slice.json')
+  const rows = market.quotes ?? market.cases
+  const byDays = new Map()
+  for (const r of rows) { if (!byDays.has(r.expiry_days)) byDays.set(r.expiry_days, []); byDays.get(r.expiry_days).push(r) }
+  const mk = { spot: market.market?.spot ?? 100, rate: market.market?.rate ?? 0.05, dividendYield: market.market?.dividend_yield ?? 0 }
+  let worstVol = 0, worstQuote = 0, worstPrice = 0, worstParam = 0
+  const fitted = []
+  for (const [days, qs] of byDays) {
+    const T = qs[0].expiry_years, F = t.forward(mk, T)
+    if (Math.abs(F - qs[0].forward) > 1e-12 * F) throw new Error('forward ' + F + ' ' + qs[0].forward)
+    const ks = t.logStrikeOverForward(qs.map((q) => q.strike), F)
+    const found = t.sviFit(ks, qs.map((q) => q.vol), T)
+    fitted.push(found.slice)
+    const six = t.sviSlice(found.slice, ks)
+    const rec = record.slices.find((s) => s.expiry_days === days)
+    for (const p of ['a', 'b', 'rho', 'm', 'sigma']) worstParam = Math.max(worstParam, Math.abs(found.slice[p] - rec[p]))
+    const recFits = record.fits.filter((f) => f.expiry_days === days)
+    qs.forEach((q, i) => {
+      worstQuote = Math.max(worstQuote, Math.abs(six.vol[i] - q.vol))
+      worstVol = Math.max(worstVol, Math.abs(six.vol[i] - recFits[i].vol))
+    })
+  }
+  const surface = { slices: fitted }
+  for (const r of rows) {
+    const p = t.priceFromSurface({ type: r.type, strike: r.strike, expiryYears: r.expiry_years }, mk, surface)
+    worstPrice = Math.max(worstPrice, Math.abs(p - r.price))
+  }
+  console.log('fitted vol vs record', worstVol.toExponential(3), '| five numbers vs record', worstParam.toExponential(3), '| vs quotes', worstQuote.toFixed(8), '| repriced', worstPrice.toFixed(7))
+  // slice file
+  let worstSlice = 0, n = 0
+  for (const block of ['cases', 'edge_cases']) for (const r of slices[block]) {
+    const s = { a: r.a, b: r.b, rho: r.rho, m: r.m, sigma: r.sigma, expiryYears: r.expiry_years }
+    const k = t.logStrikeOverForward([r.strike], r.forward)
+    const v = t.sviSlice(s, k).vol[0]; worstSlice = Math.max(worstSlice, Math.abs(v - r.vol) / Math.max(Math.abs(r.vol), 1)); n++
+  }
+  console.log('slice file', n, 'rows, worst', worstSlice.toExponential(3))
+  const cal = t.sviCalendarTest(surface), bt = t.sviSurfaceButterflyTest(surface, 0.4)
+  console.log('calendar', cal.verdict, cal.pairs.map((p) => p.leastGap.toPrecision(6)).join(' '), '| butterfly at 0.4y', bt.verdict, bt.leastG?.toPrecision?.(6))
+  for (const call of [
+    () => t.sviSurface(surface, [0], 0.1),
+    () => t.sviSurface({ slices: [fitted[1], fitted[0]] }, [0], 0.3),
+    () => t.sviFit([0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4], [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4].map((k) => Math.sqrt(0.01 + k)), 1, { minA: -0.05 }),
+    () => t.sviFit([0, 0.1], [0.2], 1),
+    () => t.sviSlice({ a: 0.02 }, [0]),
+  ]) { try { call(); console.log('NOT REFUSED') } catch (e) { console.log(e.constructor.name + ': ' + e.message) } }
+
+Its output, whole:
+
+  version 1.2.0 | exports 27
+  defaults keys [
+    'impliedVol',
+    'impliedVolNewtonBrent',
+    'monteCarlo',
+    'crankNicolson',
+    'surfaceSampling',
+    'bumpSizes',
+    'sviFit',
+    'sviScan'
+  ]
+  fitted vol vs record 7.445e-11 | five numbers vs record 1.398e-8 | vs quotes 0.00082109 | repriced 0.0134892
+  slice file 507 rows, worst 2.220e-16
+  calendar noneFound 0.00508736 0.0112992 0.0217237 | butterfly at 0.4y noneFound 0.304853
+  RangeError: svi surface: expiry_years 0.10000000000000001 is outside the surface, whose expiries run from 0.24931506849315069 to 2
+  RangeError: svi surface: the expiries must be strictly ascending, and slice 1's, 0.24931506849315069, is not above slice 0's, 0.49863013698630138
+  Error: svi fit: the best fit is not a valid slice: svi: the least total variance a + b sigma sqrt(1 - rho^2) must be above zero
+  RangeError: sviFit: one vol for each k: 2 ks and 1 vols
+  TypeError: slice.b is required
+
+Read against the pack: the fitted volatilities are within 7.45e-11 of the record (1e-8); the
+five numbers within 1.40e-8, printed and not held; the quotes within 0.00082109 (0.001); the
+prices within 0.0134892 (0.02); the slice file's 507 rows within 2.22e-16 (1e-12). The two
+refusals of an expiry carry their numbers at seventeen digits; the fit's refusal below a floor
+of zero on a is a plain Error; a missing field is a TypeError.

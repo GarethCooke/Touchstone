@@ -105,6 +105,7 @@ Milestones are ticked in `ROADMAP.md` when their tollgate passes.
 | T6 — what the demos need from the browser build, `v1.1.0` | passed — [evidence](docs/evidence/T6/) |
 | T7 — the SVI slice | passed — [evidence](docs/evidence/T7/) |
 | T8 — the fit and the surface | passed — [evidence](docs/evidence/T8/) |
+| T9 — the volatility surface bound for the browser, `v1.2.0` | passed — [evidence](docs/evidence/T9/) |
 
 ## Layout
 

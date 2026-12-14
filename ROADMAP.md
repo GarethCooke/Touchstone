@@ -432,13 +432,26 @@ WITH DEFECTS, six defects, each closed on the branch before the merge; on one of
 owner ruled that the fit keeps refusing below a floor of zero on `a`. The owner merged `m/T8`
 (pull request #15).
 
-### ☐ T9 — Bound and released
+### ☑ T9 — Bound and released
 **Entry:** T8.
 **Deliverables:** the WebAssembly binding that demos D12 and D13 need; timings; release 1.2.0.
 **Exit:** the release's files, downloaded, pass the smoke test; the bound surface agrees with
 the native one within a stated tolerance on the generated market; the timings are recorded as
 one machine's on one date.
 **Tollgate:** V. **Executor:** Opus. **Size:** one session.
+**Passed** 2026-12-14 — evidence: `docs/evidence/T9/`, with the release's files as downloaded
+and run in `release.txt`. The owner answered six entry rulings before anything was built; the
+first brief records them. The five files of release `v1.2.0`, downloaded, match their sums and
+pass the smoke test, 35 of 35. Through the module the fitted volatilities are within 7.5e-11 of
+a committed record of the native library's own fit, against 1e-8, at the 81 quotes and at nine
+points between expiries, and every native build is held to the same record. The module's slice
+volatilities are within 2.2e-16 of QuantLib's on all 507 rows, against 1e-12; each of the 81
+quotes is repriced within 0.0135 in price on a spot of 100, against 0.02; the known answers of
+the butterfly and calendar tests are met within 5.2e-13, against 1e-9. The timings of nine
+entry points are one machine's on 2026-12-13 (`ARCHITECTURE.md` §7). As first bound the module
+was 420,974 bytes; the owner ruled that put right before the release, and the release's is
+304,239, against a budget of 500,000. The owner merged `m/T9` (pull request #16) and tagged
+`v1.2.0`.
 
 ### Track S, continued (Fable + owner)
 

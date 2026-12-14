@@ -115,3 +115,14 @@ first written in `db33d5c` and corrected in place by the review's closure, befor
 | 302 | The text no longer follows the C++ global locale, its decimal point or its digit grouping; its decimal point is the C locale's, as in `std::to_string`'s text. `snprintf` measures the text before writing it, since C does not limit a locale's decimal point to one byte. | `src/svi_surface.cpp` (`number()`, its comment, and its two calls of `std::snprintf`); [facet.num.put.virtuals] stage 2 (a stream's decimal point and grouping are its locale's); C17 7.21.6.1 and 7.11.2.1 (`printf`'s point is `LC_NUMERIC`'s, `localeconv`'s `decimal_point` a string); `docs/evidence/T9/review.md` (the second review's probe: under a C++ global locale with ',' and grouping by threes, the stream wrote `0,10000000000000001` and `10.000.000.000.000.000`, `number()` `0.10000000000000001` and `10000000000000000`, on all three toolchains) | Source; the probe reported |
 | 303 | §11: 2026-12-13, §7 taken again and §8's decision. | This branch's history (`git log -- ARCHITECTURE.md`) | Source |
 | 304 | `golden/README.md`: `svi-known-answers.json` holds, besides what 294 lists, surfaces and expiries the surface refuses with the whole text of each refusal, its numbers written by Python as C's `%.17g` writes them; the native tests and the smoke test read it. | `golden/svi-known-answers.json` (`refusal_numbers`, thirteen cases; `references` and `tolerance_rule`); `tests/test_svi.cpp` (`read_known_surface`, the case above); the smoke test (`surfaceOf`, the case above); `docs/evidence/T9/tests.txt` §8 (13 texts each); `docs/evidence/T9/review.md` (the second review recomputed all thirteen from the file's expiries with Python's `%.17g`: 13 of 13) | Source; the reading asserted. Replaces 294 |
+
+## After the release
+
+Added with the tick, once the release's files had been downloaded and run
+(`docs/briefs/T9-tick.md`).
+
+| # | Claim | Held by | How |
+| --- | --- | --- | --- |
+| 305 | §10.1's T9 row: passed 2026-12-14; released as `v1.2.0`. | `ROADMAP.md` (T9's passed line); `docs/evidence/T9/release.txt` §1 (the tag, its commit and the published release) | Source. Completes 282 |
+| 306 | §11: 2026-12-14, §10.1's T9 row completed with its date and its release. | This repository's history (`git log -- ARCHITECTURE.md`) | Source |
+| 307 | `README.md`'s status table: T9 passed, released as `v1.2.0`. | `ROADMAP.md` (T9 ticked, with its passed line); `docs/evidence/T9/release.txt` | Source |
