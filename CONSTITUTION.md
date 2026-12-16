@@ -102,7 +102,8 @@ tell within thirty seconds that nothing is claimed beyond what is demonstrated.
 - **I18 — Repo boundaries.** Learn-site sessions edit only `touchstone-learn`; library
   sessions edit only `touchstone`. Crucible and the portfolio are read-only source material.
 - **I19 — The stack is fixed.** Site: Next on Crucible's version line, MDX, KaTeX, Shiki,
-  D3 plus canvas, Tailwind v4 with tokens copied from the portfolio, vitest, Amplify, Node 22.
+  D3 plus canvas, Tailwind v4 with tokens from a release of `@garethcooke/site-kit` vendored in
+  `vendor/site-kit/`, vitest, Amplify, Node 22.
   Library: C++20, CMake, GCC and Clang, Emscripten, GitHub Actions, plus doctest and
   nlohmann/json vendored as single headers in `third_party/`, linked by the test executable
   only and reachable from neither `include/touchstone/` nor the WASM artifact. Experiments:
@@ -323,3 +324,12 @@ or owner)`.
   recorded this departure and left the question to the owner; T8's handover asked for the
   same review, and four of T8's six defects could not have been found from the pack ·
   authority: tollgate T8, ruled by the owner 2026-12-12.
+- **A21** · 2026-12-16 · I19, ROADMAP · the site's tokens are "copied from the portfolio" →
+  they come from a release of `@garethcooke/site-kit` (`GarethCooke/site-kit`, private), copied
+  by its `npm run vendor` into `vendor/site-kit/` and never edited there, and no token the kit
+  defines is defined again in the site; I17 governs the library's artifacts and is unchanged;
+  ROADMAP gains L9 · reason: one
+  source for the palette, faces and widths of garethcooke.com and its companion sites, whose
+  copies had drifted (the learn site's light `--cyan` was `#0e7490`, the main site's
+  `oklch(48% 0.15 222)`) · authority: owner, rulings of 2026-12-16
+  (`touchstone-learn/docs/briefs/L9-reading-layout.md`).

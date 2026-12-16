@@ -42,6 +42,7 @@ Fable-review tollgates, eight in total: L0, L1, L2, T1, T5, L5, P2, L6.
 | T6 | T5 |
 | P1 | L3 |
 | P2 | T5 |
+| L9 | site-kit `v1.0.0` tagged; A21 |
 
 ---
 
@@ -490,6 +491,23 @@ at 1.2.0 and the tutorial's five parts.
 **Exit:** the portfolio's `npm run check:writeups` reports the architecture page current; the
 card says nothing the tutorial does not show (I11).
 **Tollgate:** V. **Executor:** Opus via a portal brief. **Size:** one session.
+
+## The reading layout (A21)
+
+### ☐ L9 — Reading layout and site-kit
+**Entry:** `GarethCooke/site-kit` tagged `v1.0.0`; A21.
+**Deliverables:** the site's tokens from `@garethcooke/site-kit` at `v1.0.0`; running text kept
+to the kit's 68ch measure on every page, with figures, tables, code and demos at the full
+shell; the index as the owner's approved mockup (parts with their figures, reading progress,
+Continue); 1.4 opening with its lede and the payoff chart; "On this page" on every page; the
+brief `docs/briefs/L9-reading-layout.md`.
+**Exit:** no token the kit defines is defined in the site (I19); every new word is the
+brief's (I13); every new figure's numbers trace to the library's build or a committed
+experiment, with the frozen RNG (I1, I6, I15, I16); reading progress as ruled, and a pre-L9
+export still imports; every touched page usable at 390 and 320 px, light and dark (I22);
+production unchanged until the owner merges.
+**Tollgate:** F, plus the owner's read of the preview. **Executor:** Opus. **Size:** two
+sessions.
 
 ## Later (enters only by amendment, constitution I21)
 
