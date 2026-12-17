@@ -222,9 +222,10 @@ jobs:
           path: golden/*.json
           if-no-files-found: error
 
-  # Every experiment in full, with the locked environment. The tutorial's build
-  # runs them with --quick, which leaves out QuantLib and golden/, so without
-  # this nothing would see a change elsewhere break an experiment's full run.
+  # Every experiment in full, with the locked environment. The learn site's
+  # build runs them with --quick, which makes QuantLib optional, shortens the
+  # longer runs and writes nothing, so without this nothing would see a change
+  # elsewhere break an experiment's full run.
   # The scripts are found by their pattern, so a new one is covered without an
   # edit here; each that exits non-zero fails the job, and the rest still run.
   experiments:

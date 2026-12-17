@@ -57,8 +57,14 @@ uv sync
 uv run experiments/2_1_random_walks.py
 ```
 
+A run in full rewrites the script's JSON. `--quick` is the snippet check: QuantLib is
+optional, the longer scripts do a smaller run, and nothing is written. The learn site's build
+runs the experiments with `--quick`. CI runs every experiment in full with the locked
+environment (`uv run --frozen`) and fails if any exits non-zero; it does not compare the JSON
+they write, which records the platform's last bits.
+
 ## Status
 
-Empty at T0 — deliberately. The experiments arrive one per teaching session (S1–S11), written
-with the owner, per the constitution's §7. The folder and this file exist now so the first one
-has somewhere to land and a shape to follow.
+Each page that has an experiment has its script and JSON here, named for the page, so the
+folder's listing is the list. A new experiment arrives with the session that writes its page,
+and CI runs it in full from its first commit, found by its name.
