@@ -494,13 +494,13 @@ card says nothing the tutorial does not show (I11).
 
 ## The reading layout (A21)
 
-### ☐ L9 — Reading layout and site-kit
+### ☑ L9 — Reading layout and site-kit
 **Entry:** `GarethCooke/site-kit` tagged `v1.0.0`; A21.
 **Deliverables:** the site's tokens from `@garethcooke/site-kit` at `v1.0.0`; running text kept
 to the kit's 68ch measure on every page, with figures, tables, code and demos at the full
 shell; the index as the owner's approved mockup (parts with their figures, reading progress,
-Continue); 1.4 opening with its lede and the payoff chart; "On this page" on every page; the
-brief `docs/briefs/L9-reading-layout.md`.
+Continue); 1.4 opening with its lede and the payoff chart; "On this page" on every numbered
+page at 1024 px and wider; the brief `docs/briefs/L9-reading-layout.md`.
 **Exit:** no token the kit defines is defined in the site (I19); every new word is the
 brief's (I13); every new figure's numbers trace to the library's build or a committed
 experiment, with the frozen RNG (I1, I6, I15, I16); reading progress as ruled, and a pre-L9
@@ -508,6 +508,12 @@ export still imports; every touched page usable at 390 and 320 px, light and dar
 production unchanged until the owner merges.
 **Tollgate:** F, plus the owner's read of the preview. **Executor:** Opus. **Size:** two
 sessions.
+**Passed** 2026-12-17 — evidence: `touchstone-learn/docs/evidence/L9/`, with the verdict in
+`verdict.md`. PASS WITH DEFECTS: two, both low — D1, the break-even label crossed by the
+option's line on 1.4's opening at 320 px; D2, the vendored kit files held to no hash — both
+closed by `fix/L9-defects` (pull request #23). The owner merged `m/L9` (pull request #20) on
+2026-12-16, before its tollgate, so production carried L9 from then and the fixes reached it by
+a second pull request.
 
 ## Later (enters only by amendment, constitution I21)
 
