@@ -1,6 +1,6 @@
 # The library's gate: native build and tests on Linux with
-# both compilers, the golden-file checks, and the WebAssembly build with its
-# smoke test and artifact upload.
+# both compilers, the golden-file checks, every experiment in full, and the
+# WebAssembly build with its smoke test and artifact upload.
 name: library
 
 on:
@@ -221,3 +221,48 @@ jobs:
           name: regenerated-golden
           path: golden/*.json
           if-no-files-found: error
+
+  # Every experiment in full, with the locked environment. The tutorial's build
+  # runs them with --quick, which leaves out QuantLib and golden/, so without
+  # this nothing would see a change elsewhere break an experiment's full run.
+  # The scripts are found by their pattern, so a new one is covered without an
+  # edit here; each that exits non-zero fails the job, and the rest still run.
+  experiments:
+    name: experiments
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - name: Install uv
+        run: pip install uv==0.12.3
+
+      - name: Every experiment in full
+        run: |
+          broken=()
+          for script in experiments/[0-9]*.py; do
+            log=$(mktemp)
+            start=$SECONDS
+            if uv run --frozen "$script" >"$log" 2>&1; then status=0; else status=$?; fi
+            echo "$script (exit $status, $((SECONDS - start))s): $(tail -n 1 "$log")"
+            if [ "$status" -ne 0 ]; then
+              echo "::group::$script, all its output"
+              cat "$log"
+              echo "::endgroup::"
+              echo "::error file=$script::exited $status"
+              broken+=("$script")
+            fi
+          done
+          if [ "${#broken[@]}" -ne 0 ]; then
+            echo "Broken in full: ${broken[*]}"
+            exit 1
+          fi
+
+      # A full run rewrites the experiment's JSON, which records its environment;
+      # whether Linux writes the committed bytes is not held here, only shown.
+      - name: What the runs rewrote
+        if: ${{ !cancelled() }}
+        run: git status --short experiments/
