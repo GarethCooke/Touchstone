@@ -69,7 +69,6 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import importlib.util
 import json
 import sys
 from math import exp, log, pi, sqrt
@@ -77,6 +76,7 @@ from pathlib import Path
 
 PAGE = "3.7"
 HERE = Path(__file__).resolve().parent
+GOLDEN = HERE.parent / "golden"
 
 # Page 2.9's formula is restated once, in page 1.4's script, and imported from
 # there. importlib, because a module whose name starts with a digit cannot be
@@ -155,23 +155,13 @@ def by_hand(m: dict) -> dict:
 # --- QuantLib, through the generators ---------------------------------------------------
 
 
-def load_golden(name: str):
-    """One of the scripts in golden/, as a module."""
-    path = HERE.parent / "golden" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def spot_the_bug(ql, european) -> float:
+def spot_the_bug(ql, common) -> float:
     """The page's check, statement for statement: the fourth statement is wrong.
 
     BlackScholesMertonProcess takes the dividend curve before the rate curve.
     """
-    today = european.EVALUATION_DATE
-    dc, cal = european.DAY_COUNT, european.CALENDAR
+    today = common.EVALUATION_DATE
+    dc, cal = common.DAY_COUNT, common.CALENDAR
     spot = ql.QuoteHandle(ql.SimpleQuote(100.0))
     expiry = today + ql.Period(EXPIRY_DAYS, ql.Days)
 
@@ -197,13 +187,15 @@ def from_quantlib(m: dict, hand: dict) -> dict:
     """C1 to C7 on QuantLib itself."""
     import QuantLib as ql
 
-    european = load_golden("generate_bs_vanilla")
-    american = load_golden("generate_american_vanilla")
-    verifier = load_golden("verify_bs_vanilla")
+    sys.path.insert(0, str(GOLDEN))              # the generators import their shared module by name
+    common = importlib.import_module("generator_common")    # their date, day count and calendar
+    european = importlib.import_module("generate_bs_vanilla")
+    american = importlib.import_module("generate_american_vanilla")
+    verifier = importlib.import_module("verify_bs_vanilla")
     settings = ql.Settings.instance()
     row = (m["S"], m["K"], m["sigma"], m["r"], m["q"], EXPIRY_DAYS)
 
-    def european_row(kind, *, date=european.EVALUATION_DATE, inputs=row):
+    def european_row(kind, *, date=common.EVALUATION_DATE, inputs=row):
         # `price_one` reads the global date and does not set it; `build_document` does.
         settings.evaluationDate = date
         return european.price_one(kind, *inputs)
@@ -222,20 +214,20 @@ def from_quantlib(m: dict, hand: dict) -> dict:
                                     inputs["forward"], inputs["std_dev"], inputs["discount"])
 
     # C4: the page's call on three evaluation dates, and the whole grid on a fourth.
-    expiry = european.EVALUATION_DATE + ql.Period(EXPIRY_DAYS, ql.Days)
+    expiry = common.EVALUATION_DATE + ql.Period(EXPIRY_DAYS, ql.Days)
     dated = {}
     for label, date in (("the_day_before_expiry", expiry - 1), ("the_expiry_date", expiry)):
         priced = european_row(ql.Option.Call, date=date)
         dated[label] = {"evaluation_date": date.ISO(), **priced,
                         "same_bits_as_on_the_generator_date": all(priced[f] == call[f] for f in GREEKS),
                         "every_number_zero": all(priced[f] == 0.0 for f in GREEKS)}
-    settings.evaluationDate = european.EVALUATION_DATE
+    settings.evaluationDate = common.EVALUATION_DATE
     as_generated = european.build_main_grid()
     moved = ql.Date(1, ql.July, 2026)
     settings.evaluationDate = moved
     regenerated = european.build_main_grid()
-    settings.evaluationDate = european.EVALUATION_DATE
-    committed = json.loads((HERE.parent / "golden" / "bs_vanilla.json").read_text(encoding="utf-8"))
+    settings.evaluationDate = common.EVALUATION_DATE
+    committed = json.loads((GOLDEN / "bs_vanilla.json").read_text(encoding="utf-8"))
     zero = unchanged = other = 0
     zero_days, unchanged_days = set(), set()
     for now, then in zip(regenerated, as_generated):
@@ -260,8 +252,8 @@ def from_quantlib(m: dict, hand: dict) -> dict:
                           for now, then in zip(as_generated, committed["cases"]) for f in GREEKS)}
 
     # C5: the check's own statements, and the same thing asked of the generator.
-    settings.evaluationDate = european.EVALUATION_DATE
-    bug = spot_the_bug(ql, european)
+    settings.evaluationDate = common.EVALUATION_DATE
+    bug = spot_the_bug(ql, common)
     exchanged = european_row(ql.Option.Call, inputs=(m["S"], m["K"], m["sigma"], m["q"], m["r"], EXPIRY_DAYS))
     percent_vol = european_row(ql.Option.Call, inputs=(m["S"], m["K"], 100.0 * m["sigma"], m["r"], m["q"], EXPIRY_DAYS))
 
@@ -271,7 +263,7 @@ def from_quantlib(m: dict, hand: dict) -> dict:
     american_call = american.price_one(ql.Option.Call, *row)
 
     # C7: the committed files.
-    american_file = json.loads((HERE.parent / "golden" / "american_vanilla.json").read_text(encoding="utf-8"))
+    american_file = json.loads((GOLDEN / "american_vanilla.json").read_text(encoding="utf-8"))
     cases = committed["cases"]
     files = {
         "bs_vanilla": {
@@ -299,7 +291,7 @@ def from_quantlib(m: dict, hand: dict) -> dict:
             "oracle": {"call": call, "put": put, "closed_form": reference, "deviation_in_natural_scale": deviations},
             "quantlib_black_calculator": {"value": calculator.value(), "delta": calculator.delta(m["S"]),
                                           "gamma": calculator.gamma(m["S"]), "theta": calculator.theta(m["S"], m["T"])},
-            "evaluation_date": {"generator_date": european.EVALUATION_DATE.ISO(), "expiry_date": expiry.ISO(),
+            "evaluation_date": {"generator_date": common.EVALUATION_DATE.ISO(), "expiry_date": expiry.ISO(),
                                 "call": dated, "grid": grid_moved},
             "handles_exchanged": {"spot_the_bug_returns": bug, "generator_with_rate_and_yield_exchanged": exchanged,
                                   "same_bits": bug == exchanged["price"]},
