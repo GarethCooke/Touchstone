@@ -461,7 +461,7 @@ evidence; experiment script and JSON committed to `touchstone/experiments/`. The
 drafted afterwards by a Fable drafting session (I2). No tollgate — the session is the review.
 
 - ☑ S12 · 4.2 SVI — evidence: `docs/evidence/S12/summary.md`
-- ☐ S13 · 4.4 No free butterflies
+- ☑ S13 · 4.4 No free butterflies — evidence: `docs/evidence/S13/summary.md`
 - ☐ S14 · 4.5 Across expiries
 
 ### ☐ L7 — Part 4 on the preview
