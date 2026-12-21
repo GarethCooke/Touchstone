@@ -365,8 +365,8 @@ and calendar tests, slices joined across expiries, and European vanillas priced 
 surface. The tracks continue their numbering: S12–S14, T7–T9, L7–L8, P3. Each milestone opens
 with its own entry rulings, which may change what is written here.
 
-**Order:** T7 → T8 → T9, with S12–S14 and the drafts beside T9 → L7 → L8 → P3.
-Fable-review tollgates, two: T8 and L8.
+**Order:** T7 → T8 → T9 → L7, a batch of pages at a time, with S12–S14 and the drafts beside
+it → L8 → P3. Fable-review tollgates, two: T8 and L8.
 
 | Milestone | Needs |
 |---|---|
@@ -374,7 +374,7 @@ Fable-review tollgates, two: T8 and L8.
 | T8 | T7 |
 | T9 | T8 |
 | S12–S14 | T8 |
-| L7 | T9, S12–S14, Fable drafts for 4.1–4.6 |
+| L7 | T9; for each batch of pages, its ruled Fable drafts and the study session of any of 4.2, 4.4 and 4.5 in it |
 | L8 | L7 |
 | P3 | T9, L8 |
 
@@ -464,21 +464,24 @@ drafted afterwards by a Fable drafting session (I2). No tollgate — the session
 - ☑ S13 · 4.4 No free butterflies — evidence: `docs/evidence/S13/summary.md`
 - ☐ S14 · 4.5 Across expiries
 
-### ☐ L7 — Part 4 on the preview
-**Entry:** T9, S12–S14, and Fable drafts for 4.1–4.6 that the owner has ruled.
-**Deliverables:** pages 4.1–4.6 as `draft`, under `/volatility-surface`; D12, an SVI slice
-with the distribution it implies; D13, quotes, the fitted surface and the two tests; the
-library vendored at 1.2.0.
-**Exit:** every number on the six pages is held to a library test, a committed experiment or a
-cited source (I1); each page has its check (I5); both demos run on the library's build and are
-deterministic (I6); production is unchanged.
-**Tollgate:** V, then the owner's read of the preview. **Executor:** Opus. **Size:** three to
-four sessions.
+### ☐ L7 — Part 4, page by page
+**Entry:** T9. A batch of pages enters when the owner has ruled its Fable drafts, and when S12,
+S13 or S14 has closed for any of 4.2, 4.4 and 4.5 in it.
+**Deliverables:** with the first batch, Part 4 on the index under `/volatility-surface`, its
+other pages as `tbc` rows; the library vendored at 1.2.0; and the sentences on 0.0, 2.11 and
+3.4 that Part 4 makes untrue. Each batch: its pages as `draft` on the preview, then `published`
+when the owner has read them there. D12, an SVI slice with the distribution it implies, with
+4.2 and 4.4; D13, quotes, the fitted surface and the two tests, with the pages it serves.
+**Exit:** pages 4.1–4.6 are `published`. For every batch: every number on its pages is held to a
+library test, a committed experiment or a cited source (I1); each page has its check (I5); its
+demos run on the library's build and are deterministic (I6); no published page links to a page
+that is not a route (I9); production changes only by the owner's merge of the batch.
+**Tollgate:** V for each batch, then the owner's read of the preview, before he merges it.
+**Executor:** Opus. **Size:** one to two sessions a batch.
 
-### ☐ L8 — Part 4 published
+### ☐ L8 — Part 4 complete
 **Entry:** L7.
-**Deliverables:** the Part 4 checkpoint; pages 4.1–4.6 `published`; the index's paragraph; the
-sentences on 2.11 and 3.4 that say the library has no surface; README current.
+**Deliverables:** the Part 4 checkpoint; the index's paragraph; README current.
 **Exit:** every Part 4 page `published`; every check answerable; no placeholder text anywhere;
 no published page says the library lacks what it now has.
 **Tollgate:** F — claims review of Part 4, plus owner. **Executor:** Opus. **Size:** one to two
