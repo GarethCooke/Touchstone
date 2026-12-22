@@ -43,6 +43,7 @@ Fable-review tollgates, eight in total: L0, L1, L2, T1, T5, L5, P2, L6.
 | P1 | L3 |
 | P2 | T5 |
 | L9 | site-kit `v1.0.0` tagged; A21 |
+| L10 | A22; the first batch of L7 merged |
 
 ---
 
@@ -517,6 +518,25 @@ option's line on 1.4's opening at 320 px; D2, the vendored kit files held to no 
 closed by `fix/L9-defects` (pull request #23). The owner merged `m/L9` (pull request #20) on
 2026-12-16, before its tollgate, so production carried L9 from then and the fixes reached it by
 a second pull request.
+
+## Search (A22)
+
+### ☐ L10 — Search
+**Entry:** A22; the first batch of L7 merged.
+**Deliverables:** a search of the published site, in the top bar on every page, with its
+results in a panel under the bar; an index made at build time from the pages that build
+publishes (titles, the index's summaries, section headings, running text and the notation
+ledger's rows; no code blocks, checks or demos), matched in the reader's browser by the site's
+own code; a result that names its page and section, shows the line that matched and opens the
+page at that section; the brief `docs/briefs/L10-search.md`.
+**Exit:** every result's address is a route with that heading, and no `draft` or `tbc` page is
+anywhere in production's index (I9); no check's options, feedback or key is in the index;
+every word the search shows that is not the site's own text is the brief's (I13); nothing a
+reader types leaves the browser, and analytics still sends no event (I8); no package is added
+to the site (I19); the index within the size the brief states; usable by keyboard, and at 390
+and 320 px, light and dark (I22); production unchanged until the owner merges.
+**Tollgate:** V, plus the owner's read of the preview. **Executor:** Opus. **Size:** one to two
+sessions.
 
 ## Later (enters only by amendment, constitution I21)
 

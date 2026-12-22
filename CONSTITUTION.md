@@ -333,3 +333,9 @@ or owner)`.
   copies had drifted (the learn site's light `--cyan` was `#0e7490`, the main site's
   `oklch(48% 0.15 222)`) · authority: owner, rulings of 2026-12-16
   (`touchstone-learn/docs/briefs/L9-reading-layout.md`).
+- **A22** · 2026-12-22 · ROADMAP · the roadmap has no milestone for searching the site →
+  ROADMAP gains L10, a search of the published site that runs in the reader's browser over an
+  index made at build time, with no addition to the stack (I19) and nothing a reader types
+  leaving the browser (I8); no invariant changes · reason: with Part 4 under way the site has
+  30 pages and 4 checkpoints, more than its index makes it easy to find a term in ·
+  authority: owner, rulings of 2026-12-22 ("Search entry rulings").
