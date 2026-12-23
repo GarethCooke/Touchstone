@@ -127,11 +127,15 @@ CURVE_GRIDS = {"skew-365d": (-1.5, 1.5, 201), "vogt": (-1.5, 1.5, 201), "fails-n
 # --- the density a slice implies -----------------------------------------------------------
 
 
-def butterfly_function(k, a, b, rho, m, sigma):
-    """Gatheral and Jacquier's g (their equation 2.1): the density's sign is its sign."""
-    w = total_variance(k, a, b, rho, m, sigma)
-    slope, curvature = derivatives(k, a, b, rho, m, sigma)
+def butterfly_from(k, w, slope, curvature):
+    """Gatheral and Jacquier's g (their equation 2.1) at k, from total variance, its slope and
+    its curvature there: the density's sign is its sign. Any smile has these three numbers."""
     return (1.0 - k * slope / (2.0 * w)) ** 2 - (slope * slope / 4.0) * (1.0 / w + 0.25) + curvature / 2.0
+
+
+def butterfly_function(k, a, b, rho, m, sigma):
+    """g on a slice."""
+    return butterfly_from(k, total_variance(k, a, b, rho, m, sigma), *derivatives(k, a, b, rho, m, sigma))
 
 
 def d_plus_minus(k, w):
@@ -140,11 +144,15 @@ def d_plus_minus(k, w):
     return -k / root + root / 2.0, -k / root - root / 2.0
 
 
-def density(k, **p):
-    """The density of ln(S_T / F) at k. Over K it is the density of S_T at K = F e^k."""
-    w = total_variance(k, **p)
+def density_from(k, w, g):
+    """The density of ln(S_T / F) at k, from total variance and g there."""
     _, d_minus = d_plus_minus(k, w)
-    return butterfly_function(k, **p) * np.exp(-0.5 * d_minus * d_minus) / np.sqrt(2.0 * pi * w)
+    return g * np.exp(-0.5 * d_minus * d_minus) / np.sqrt(2.0 * pi * w)
+
+
+def density(k, **p):
+    """The density of ln(S_T / F) at k on a slice. Over K it is the density of S_T at K = F e^k."""
+    return density_from(k, total_variance(k, **p), butterfly_function(k, **p))
 
 
 def terms(k: float, p: dict) -> dict:
@@ -200,11 +208,16 @@ def normal_tail(x: float) -> float:
     return 0.5 * erfc(-x / sqrt(2.0))
 
 
-def call_over_forward(k: float, p: dict) -> float:
-    """An undiscounted call at K = F e^k, over F: N(d+) - e^k N(d-)."""
-    d_plus, d_minus = d_plus_minus(k, float(total_variance(k, **p)))
+def call_over_forward_at(k: float, w: float) -> float:
+    """An undiscounted call at K = F e^k, over F, where total variance is w: N(d+) - e^k N(d-)."""
+    d_plus, d_minus = d_plus_minus(k, w)
     tail = normal_tail(d_minus)
     return normal_tail(d_plus) - (exp(k + log(tail)) if tail > 0.0 else 0.0)
+
+
+def call_over_forward(k: float, p: dict) -> float:
+    """The same on a slice."""
+    return call_over_forward_at(k, float(total_variance(k, **p)))
 
 
 # --- the scan ------------------------------------------------------------------------------
@@ -218,31 +231,22 @@ def scan_step() -> float:
     return (SCAN["high"] - SCAN["low"]) / (SCAN["points"] - 1)
 
 
-def crossing(p: dict, below: float, above: float) -> float:
-    """Where g changes sign between two k, by bisection."""
-    sign_below = butterfly_function(below, **p) < 0.0
+def crossing(f, below: float, above: float) -> float:
+    """Where f changes sign between two k, by bisection."""
+    sign_below = f(below) < 0.0
     for _ in range(200):
         middle = 0.5 * (below + above)
-        if (butterfly_function(middle, **p) < 0.0) == sign_below:
+        if (f(middle) < 0.0) == sign_below:
             below = middle
         else:
             above = middle
     return 0.5 * (below + above)
 
 
-def wing_slopes(a, b, rho, m, sigma) -> dict:
-    """Each wing's slope of total variance against |k|. 4.2 has the left one with its sign."""
-    return {"left": b * (1.0 - rho), "right": b * (1.0 + rho)}
-
-
-def scan(p: dict) -> dict:
-    """g at the scan's points: the least and where, each negative stretch, the wings, a verdict.
-
-    The claim is bounded: 'noneFound' says no scanned point has a negative g, and no more.
-    """
-    k = scan_points()
-    g = butterfly_function(k, **p)
-    negative = g < 0.0
+def negative_stretches(f, k: np.ndarray, values: np.ndarray) -> list[dict]:
+    """Each run of the points k at which `values`, which is f there, is below zero, in
+    ascending k, with each end found on f between two points or marked as the range's."""
+    negative = values < 0.0
     stretches, i = [], 0
     while i < len(k):
         if not negative[i]:
@@ -252,11 +256,27 @@ def scan(p: dict) -> dict:
         while j + 1 < len(k) and negative[j + 1]:
             j += 1
         stretches.append({
-            "lower": float(k[0]) if i == 0 else crossing(p, float(k[i - 1]), float(k[i])),
-            "upper": float(k[-1]) if j == len(k) - 1 else crossing(p, float(k[j]), float(k[j + 1])),
+            "lower": float(k[0]) if i == 0 else crossing(f, float(k[i - 1]), float(k[i])),
+            "upper": float(k[-1]) if j == len(k) - 1 else crossing(f, float(k[j]), float(k[j + 1])),
             "lower_is_range_end": i == 0, "upper_is_range_end": j == len(k) - 1})
         i = j + 1
-    slopes = wing_slopes(**p)
+    return stretches
+
+
+def wing_slopes(a, b, rho, m, sigma) -> dict:
+    """Each wing's slope of total variance against |k|. 4.2 has the left one with its sign."""
+    return {"left": b * (1.0 - rho), "right": b * (1.0 + rho)}
+
+
+def scan_of(g_of, slopes: dict) -> dict:
+    """A smile's g at the scan's points: the least and where, each negative stretch, the wings,
+    a verdict. `g_of` is the smile's g as a function of k and `slopes` its two wings' slopes.
+
+    The claim is bounded: 'noneFound' says no scanned point has a negative g, and no more.
+    """
+    k = scan_points()
+    g = g_of(k)
+    stretches = negative_stretches(g_of, k, g)
     too_steep = {side: slope >= WING_BOUND for side, slope in slopes.items()}
     lowest = int(np.argmin(g))
     verdict = VERDICTS[0] if any(too_steep.values()) else VERDICTS[1] if stretches else VERDICTS[2]
@@ -264,6 +284,11 @@ def scan(p: dict) -> dict:
             "left_wing_slope": slopes["left"], "right_wing_slope": slopes["right"],
             "left_wing_too_steep": too_steep["left"], "right_wing_too_steep": too_steep["right"],
             "verdict": verdict}
+
+
+def scan(p: dict) -> dict:
+    """The scan of a slice."""
+    return scan_of(lambda k: butterfly_function(k, **p), wing_slopes(**p))
 
 
 def strike(k: float) -> float:

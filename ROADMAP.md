@@ -463,7 +463,7 @@ drafted afterwards by a Fable drafting session (I2). No tollgate — the session
 
 - ☑ S12 · 4.2 SVI — evidence: `docs/evidence/S12/summary.md`
 - ☑ S13 · 4.4 No free butterflies — evidence: `docs/evidence/S13/summary.md`
-- ☐ S14 · 4.5 Across expiries
+- ☑ S14 · 4.5 Across expiries — evidence: `docs/evidence/S14/summary.md`
 
 ### ☐ L7 — Part 4, page by page
 **Entry:** T9. A batch of pages enters when the owner has ruled its Fable drafts, and when S12,

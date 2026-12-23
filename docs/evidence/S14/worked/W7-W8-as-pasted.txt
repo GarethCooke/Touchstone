@@ -1,0 +1,117 @@
+W7. SSVI: A surface with built-in no-arbitrage conditions
+
+SSVI is defined by:
+
+w(k,θ)=θ2[1+ρϕk+(ϕk+ρ)2+1−ρ2]w(k,\theta)=\frac{\theta}{2}\left[1+\rho\phi k+\sqrt{(\phi k+\rho)^2+1-\rho^2}\right]w(k,θ)=2θ[1+ρϕk+(ϕk+ρ)2+1−ρ2]
+1. Total variance at the forward
+
+Set k=0k=0k=0:
+
+w(0,θ)=θ2[1+ρ2+1−ρ2]w(0,\theta)=\frac{\theta}{2}[1+\sqrt{\rho^2+1-\rho^2}]w(0,θ)=2θ[1+ρ2+1−ρ2] w(0,θ)=θ\boxed{w(0,\theta)=\theta}w(0,θ)=θ
+2. Slope at the forward
+
+Differentiate with respect to kkk:
+
+∂w∂k=θ2[ρϕ+ϕ(ϕk+ρ)(ϕk+ρ)2+1−ρ2]\frac{\partial w}{\partial k} =\frac{\theta}{2}\left[\rho\phi+ \frac{\phi(\phi k+\rho)} {\sqrt{(\phi k+\rho)^2+1-\rho^2}}\right]∂k∂w=2θ[ρϕ+(ϕk+ρ)2+1−ρ2ϕ(ϕk+ρ)]
+
+At k=0k=0k=0:
+
+∂w∂k(0,θ)=ρθϕ\boxed{\frac{\partial w}{\partial k}(0,\theta)=\rho\theta\phi}∂k∂w(0,θ)=ρθϕ
+3. Wing slopes
+
+As k→+∞k\to+\inftyk→+∞, the square root approaches ϕk+ρ\phi k+\rhoϕk+ρ.
+
+Right slope=θϕ(1+ρ)2\boxed{\text{Right slope}=\frac{\theta\phi(1+\rho)}{2}}Right slope=2θϕ(1+ρ)
+
+As k→−∞k\to-\inftyk→−∞, it approaches −(ϕk+ρ)-(\phi k+\rho)−(ϕk+ρ).
+
+Left slope=−θϕ(1−ρ)2\boxed{\text{Left slope}=-\frac{\theta\phi(1-\rho)}{2}}Left slope=−2θϕ(1−ρ)
+
+The left wing's slope magnitude is θϕ(1−ρ)/2\theta\phi(1-\rho)/2θϕ(1−ρ)/2.
+
+For ρ<0\rho<0ρ<0, the left wing is steeper.
+
+4. Wing bound
+
+Condition 3 requires:
+
+θϕ(1+∣ρ∣)<4\theta\phi(1+|\rho|)<4θϕ(1+∣ρ∣)<4
+
+Dividing by two:
+
+θϕ(1+∣ρ∣)2<2\boxed{\frac{\theta\phi(1+|\rho|)}{2}<2}2θϕ(1+∣ρ∣)<2
+
+This is 4.4's requirement that the steepest wing slope magnitude remains below 2.
+
+5. The 730-day calculation
+
+Given:
+
+θ=0.07927,ρ=−0.7,η=0.5,γ=12\theta=0.07927,\quad\rho=-0.7,\quad \eta=0.5,\quad\gamma=\frac12θ=0.07927,ρ=−0.7,η=0.5,γ=21 ϕ(θ)=ηθ(1+θ)\phi(\theta)=\frac{\eta}{\sqrt{\theta(1+\theta)}}ϕ(θ)=θ(1+θ)η
+Quantity	Resultϕ(θ)\phi(\theta)ϕ(θ)	1.7094
+θϕ\theta\phiθϕ	0.1355
+d(θϕ)dθ=ϕ2(1+θ)\frac{d(\theta\phi)}{d\theta}=\frac{\phi}{2(1+\theta)}dθd(θϕ)=2(1+θ)ϕ	0.7919
+Upper bound ϕ(1+1−ρ2)ρ2\frac{\phi(1+\sqrt{1-\rho^2})}{\rho^2}ρ2ϕ(1+1−ρ2)	5.9800
+(\theta\phi(1+	\rho
+(\theta\phi^2(1+	\rho
+
+Conditions:
+
+2: 0≤0.7919≤5.98000\leq0.7919\leq5.98000≤0.7919≤5.9800. Pass.
+3: 0.2304<40.2304<40.2304<4. Pass.
+4: 0.3938≤40.3938\leq40.3938≤4. Pass.
+
+Conclusion: SSVI restricts the surface's shape through shared parameters. When its conditions hold across the relevant domain, it excludes both calendar and butterfly arbitrage.
+
+W8. Understanding the surface tests
+1. Why passing the butterfly test is insufficient
+
+The butterfly test checks each expiry separately. It does not check whether slices cross.
+
+On the crossing surface:
+
+w2(0)−w1(0)=−0.003w_2(0)-w_1(0)=-0.003w2(0)−w1(0)=−0.003
+
+The corresponding calendar spread costs −0.3533, creating arbitrage despite both slices passing their butterfly tests.
+
+2. What noneFound means
+
+noneFound means:
+
+No negative gap was detected across the 2,001 scanned points.
+Neither later wing was flatter.
+
+It does not guarantee that the slices never cross.
+
+For example, a crossing narrower than the scan spacing of 0.00250.00250.0025 could remain undetected.
+
+3. What section G demonstrates
+
+Two slices can pass the library's individual butterfly and calendar scans while their interpolated smiles fail the butterfly test.
+
+In section G:
+
+Both endpoint slices passed.
+72 of 99 intermediate smiles failed.
+The worst had g=−0.2842g=-0.2842g=−0.2842.
+
+However, the earlier slice also failed outside the default scanning range.
+
+Therefore, the experiment demonstrates a limitation of the scans, not a proven counterexample involving two globally arbitrage-free slices.
+
+4. What SSVI guarantees, and its cost
+
+SSVI builds no-arbitrage conditions into the entire surface, rather than checking independently fitted slices.
+
+The library's linear interpolation guarantees non-decreasing total variance when neighbouring slices are ordered, but does not independently guarantee butterfly freedom between expiries.
+
+SSVI's trade-off is reduced fitting flexibility.
+
+For the generated market:
+
+Surface	Parameters	Maximum volatility errorSSVI, not fitted	7	0.0189
+Four fitted SVI slices	20	0.0009
+
+The SSVI surface is less accurate against these quotes, but its no-arbitrage conditions apply across the whole surface.
+
+Conclusion: Individual slice tests are insufficient. Calendar consistency must also be checked, and interpolation can introduce additional concerns. SSVI provides a whole-surface guarantee when its conditions are satisfied.
