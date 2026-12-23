@@ -521,7 +521,7 @@ a second pull request.
 
 ## Search (A22)
 
-### ☐ L10 — Search
+### ☑ L10 — Search
 **Entry:** A22; the first batch of L7 merged.
 **Deliverables:** a search of the published site, in the top bar on every page, with its
 results in a panel under the bar; an index made at build time from the pages that build
@@ -537,6 +537,17 @@ to the site (I19); the index within the size the brief states; usable by keyboar
 and 320 px, light and dark (I22); production unchanged until the owner merges.
 **Tollgate:** V, plus the owner's read of the preview. **Executor:** Opus. **Size:** one to two
 sessions.
+**Passed** 2026-12-23 — evidence: `touchstone-learn/docs/evidence/L10/`. Built in two batches,
+by the briefs `docs/briefs/L10-search.md` and `docs/briefs/L10-search-2.md`, each audited from
+its commits; the owner read the preview and merged pull request #26 on 2026-12-23. By his
+rulings of 2026-12-22 the second batch went past the deliverables above: Enter in the search
+field opens a page of all the results at `/search`, which is outside the curriculum, the
+sitemap and the index, with the query carried in memory and never in an address; a ledger
+row's result shows its symbol typeset; and entries with the query's words together, in the
+order typed, come first within each kind of match. The index is 157 KB compressed, against the
+300 KB the briefs state. Found and not fixed, for a brief of its own: three older parts of
+`scripts/browser-check.mjs` (`options`, `checkpoints` and the `controls` look of `launch`)
+have not matched the site since L9 rebuilt the index.
 
 ## Later (enters only by amendment, constitution I21)
 
