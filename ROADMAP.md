@@ -467,24 +467,29 @@ drafted afterwards by a Fable drafting session (I2). No tollgate — the session
 
 ### ☐ L7 — Part 4, page by page
 **Entry:** T9. A batch of pages enters when the owner has ruled its Fable drafts, and when S12,
-S13 or S14 has closed for any of 4.2, 4.4 and 4.5 in it.
+S13 or S14 has closed for any of 4.2, 4.4 and 4.5 in it. By A23, a batch of the pages not
+published by 2026-12-24 enters on its Fable drafts with every choice recorded as not yet ruled.
 **Deliverables:** with the first batch, Part 4 on the index under `/volatility-surface`, its
 other pages as `tbc` rows; the library vendored at 1.2.0; and the sentences on 0.0, 2.11 and
 3.4 that Part 4 makes untrue. Each batch: its pages as `draft` on the preview, then `published`
-when the owner has read them there. D12, an SVI slice with the distribution it implies, with
+when the owner has read them there (by A23, from 2026-12-24, without waiting for that read).
+D12, an SVI slice with the distribution it implies, with
 4.2 and 4.4; D13, quotes, the fitted surface and the two tests, with the pages it serves.
 **Exit:** pages 4.1–4.6 are `published`. For every batch: every number on its pages is held to a
 library test, a committed experiment or a cited source (I1); each page has its check (I5); its
 demos run on the library's build and are deterministic (I6); no published page links to a page
 that is not a route (I9); production changes only by the owner's merge of the batch.
-**Tollgate:** V for each batch, then the owner's read of the preview, before he merges it.
+**Tollgate:** V for each batch, then the owner's read of the preview, before he merges it. By
+A23, from 2026-12-24: V for each batch and an audit from its commits by a session that did not
+build it, before he merges it; his review follows publication.
 **Executor:** Opus. **Size:** one to two sessions a batch.
 
 ### ☐ L8 — Part 4 complete
 **Entry:** L7.
 **Deliverables:** the Part 4 checkpoint; the index's paragraph; README current.
 **Exit:** every Part 4 page `published`; every check answerable; no placeholder text anywhere;
-no published page says the library lacks what it now has.
+no published page says the library lacks what it now has; the owner has ruled every choice
+that a batch published as not yet ruled (A23).
 **Tollgate:** F — claims review of Part 4, plus owner. **Executor:** Opus. **Size:** one to two
 sessions.
 

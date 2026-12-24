@@ -42,7 +42,9 @@ tell within thirty seconds that nothing is claimed beyond what is demonstrated.
   prose on a Part 2 page is a defect. Sessions MAY draft Part 0, 1, 3 and 4 prose only where
   a milestone says so, marked for owner review and never published unreviewed. In Part 4 the
   pages a study session is held for (4.2, 4.4 and 4.5) are drafted after it, from the result
-  the owner worked there and its committed experiment.
+  the owner worked there and its committed experiment. The Part 4 pages not published by
+  2026-12-24 (4.5, 4.6 and the checkpoint) MAY be published before the owner's review, as A23
+  sets out; the mathematics of 4.5 is still set from his worked result.
 - **I3 — No prose-only code.** Every snippet shown MUST be extracted from a file that runs
   in CI. A file of the library's own source, copied whole at the pinned release and held by
   hash, counts as run by the library's CI at that tag. Third-party source shown as such is
@@ -78,7 +80,9 @@ tell within thirty seconds that nothing is claimed beyond what is demonstrated.
   state. It stays private after L6: what is published is the site, whose text is under
   CC BY 4.0 and whose code is under MIT.
 - **I13 — Copy is the owner's.** Sessions MUST NOT invent site copy. Placeholder text is
-  labelled as placeholder and never reaches production.
+  labelled as placeholder and never reaches production. Under A23 a session's proposed copy
+  for the Part 4 pages it names MAY be published before the owner rules it; it stays a
+  proposal, recorded as not yet ruled, until he does.
 
 ## §4 Architecture invariants
 
@@ -339,3 +343,19 @@ or owner)`.
   leaving the browser (I8); no invariant changes · reason: with Part 4 under way the site has
   30 pages and 4 checkpoints, more than its index makes it easy to find a term in ·
   authority: owner, rulings of 2026-12-22 ("Search entry rulings").
+- **A23** · 2026-12-24 · I2, I13, ROADMAP · a session's draft is "never published unreviewed",
+  a batch of L7 "enters when the owner has ruled its Fable drafts", and he reads the preview
+  before he merges → for the Part 4 pages not published by 2026-12-24 (4.5, 4.6 and the
+  checkpoint, with D13), a batch may be published from drafts the owner has not ruled and
+  without his read of the preview: the session takes its own recommendation on each choice
+  and records every one, with the choices not taken, in `drafts/part-4-rulings.md`, marked as
+  not yet ruled; a session that did not build the batch audits it from its commits before the
+  merge; the owner reviews the published pages and rules afterwards, and what he changes goes
+  out as a batch of its own; production still changes only by his merge (P6); L8 does not
+  pass while a choice is unruled; nothing a reader sees says a page is not yet reviewed. The
+  batch of 4.1 and 4.3, whose drafts he had ruled, was merged on 2026-12-24 without waiting
+  for his read of the preview, on the same instruction. Nothing else changes: I1, I5, I6 and
+  I9 hold for every batch, and 4.5's mathematics is his · reason: the owner's instruction to
+  finish the site as fast as it can be finished and to review after publication, as a trial
+  of that way of working · authority: owner, instruction of 2026-12-23, ruled by dialog
+  2026-12-24.
