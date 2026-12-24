@@ -465,7 +465,7 @@ drafted afterwards by a Fable drafting session (I2). No tollgate — the session
 - ☑ S13 · 4.4 No free butterflies — evidence: `docs/evidence/S13/summary.md`
 - ☑ S14 · 4.5 Across expiries — evidence: `docs/evidence/S14/summary.md`
 
-### ☐ L7 — Part 4, page by page
+### ☑ L7 — Part 4, page by page
 **Entry:** T9. A batch of pages enters when the owner has ruled its Fable drafts, and when S12,
 S13 or S14 has closed for any of 4.2, 4.4 and 4.5 in it. By A23, a batch of the pages not
 published by 2026-12-24 enters on its Fable drafts with every choice recorded as not yet ruled.
@@ -483,6 +483,19 @@ that is not a route (I9); production changes only by the owner's merge of the ba
 A23, from 2026-12-24: V for each batch and an audit from its commits by a session that did not
 build it, before he merges it; his review follows publication.
 **Executor:** Opus. **Size:** one to two sessions a batch.
+**Passed** 2026-12-24 — evidence: `touchstone-learn/docs/evidence/L7/`. Pages 4.1 to 4.6 are
+`published`, in three sets, each merged by the owner: 4.2 and 4.4 with D12, the library at
+1.2.0 and Part 4 on the index (pull request #25, 2026-12-22, after his read of the preview);
+4.1 and 4.3 (#28, 2026-12-24); 4.5 and 4.6 with D13 (#30, 2026-12-24). The owner ruled every
+item of the three sets of drafts, 44, 21 and 32, the recommendation on each; the last 32 he
+ruled after the drafts were made and before their batch was merged, under A23. From the second
+set on a batch did not wait for his read of the preview. Each batch was audited from its
+commits by the orchestrating session, which built none of them: the first three before their
+merge, the fourth after it, the fifth before it, the last two with every mode of the browser
+check on both builds; production was read after each merge. Three sentences that the last pages
+made wrong or unclear on 0.3 and 4.1 were ruled by him and corrected (#31, 2026-12-24). Left
+for L8: the checkpoint; the figures' labels and spoken descriptions and two links on 4.1 and
+4.3, which no item covered and he has not ruled; and the README's count of pages.
 
 ### ☐ L8 — Part 4 complete
 **Entry:** L7.
