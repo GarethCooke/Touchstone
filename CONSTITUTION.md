@@ -33,7 +33,10 @@ tell within thirty seconds that nothing is claimed beyond what is demonstrated.
   MUST map to a test, a committed experiment result, or a cited source. A claim that rests on
   a source someone else can withdraw or revise (a regulation, supervisory guidance, a
   published statistic) is listed in the page's claim map with the date the source was last
-  read, and a tollgate re-reads the ones its milestone publishes.
+  read, and a tollgate re-reads the ones its milestone publishes. A sentence that says what
+  the library has or does not have, or how many of something it has, is listed in its page's
+  claim map with the release it was read at, and the milestone that vendors a later release
+  re-reads every such row (A24).
 - **I2 — The owner writes the maths.** Part 2 prose is the owner's, in their own words.
   Sessions convert, format, extract snippets and draft checks; they MUST NOT author Part 2
   prose. The owner MAY adopt a session-drafted passage on a Part 2 page as the owner's own.
@@ -359,3 +362,12 @@ or owner)`.
   finish the site as fast as it can be finished and to review after publication, as a trial
   of that way of working · authority: owner, instruction of 2026-12-23, ruled by dialog
   2026-12-24.
+- **A24** · 2026-12-25 · I1 · a claim resting on a source someone else can revise is listed
+  with the date it was last read, and a tollgate re-reads those → the same, and a sentence
+  that says what the library has or does not have, or how many of something it has, is listed
+  in its page's claim map with the release it was read at; the milestone that vendors a later
+  release re-reads every such row · reason: a release of the library can make a published
+  sentence untrue as a revised regulation can. In v2 such sentences were found on 0.0, 2.11
+  and 3.4 at L7's first batch, on 3.6 in the same month, on 0.3 at L8 and on 3.7 only at L8's
+  tollgate, each by a session's reading and none by a test or a list · authority: tollgate L8
+  (`touchstone-learn/docs/evidence/L8/verdict.md`), ruled by the owner by dialog 2026-12-25.
