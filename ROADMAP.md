@@ -523,13 +523,25 @@ production after the merges. Amendment A24 came of the review. The owner signed 
 2026-12-26. Later work, by his ruling: the options of 28 earlier checks are to be reworded to
 the same form, and the first milestone to vendor a later release makes A24's sweep.
 
-### ☐ P3 — The portal follows
+### ☑ P3 — The portal follows
 **Entry:** T9, L8.
 **Deliverables:** the Touchstone card and `/touchstone/architecture` brought up to the library
 at 1.2.0 and the tutorial's five parts.
 **Exit:** the portfolio's `npm run check:writeups` reports the architecture page current; the
 card says nothing the tutorial does not show (I11).
 **Tollgate:** V. **Executor:** Opus via a portal brief. **Size:** one session.
+**Passed** 2026-12-26 — evidence: `garethcooke-portfolio/docs/briefs/P3-touchstone-portal.md`, the
+brief and its session log. Self-verified. The owner ruled twelve entry items that day, the
+proposal on each: the card says five parts, the parts that have pages; its new words, each taken
+from `ARCHITECTURE.md`; and the architecture page refreshed by the portfolio's own command. One
+brief, run by Opus 5.6, in three commits: `/touchstone/architecture` refreshed over
+`c81d6ba..7a923ec` to the document at 1.2.0; the card at five parts, with the volatility surface,
+version 1.2.0 and the timings of 2026-12-13; its panels with a fifth part and nine timings.
+`npm run check:writeups` reports the page current, at `cf4ea1d`, the last commit to touch
+`ARCHITECTURE.md`. The orchestrating session, which built none of it, audited the branch from
+its commits before the merge: the card's file by its hash, every number on the page against the
+document in both directions, and the rendered text of the site's 22 pages before and after. The
+owner merged pull request #21, and garethcooke.com was read after it. With P3, v2 is complete.
 
 ## The reading layout (A21)
 
