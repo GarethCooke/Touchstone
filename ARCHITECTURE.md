@@ -257,8 +257,8 @@ generator through the same step.
 
 **The slice** is raw SVI, Gatheral and Jacquier's equation 3.1, in total implied variance
 `w = vol² T` against `k`. Its total variance is evaluated in an exact rearrangement,
-`(a + b s) + b (rho h + x)² / (h + rho x + s)` with `h = sqrt(x² + sigma²)` and
-`s = sigma sqrt(1 − rho²)`, whose two terms are each at least zero, so it cannot fall below
+`(a + b s) + b (rho h + x)² / (h + rho x + s)` with `x = k − m`, `h = sqrt(x² + sigma²)`
+and `s = sigma sqrt(1 − rho²)`, whose two terms are each at least zero, so it cannot fall below
 the least total variance that `require_valid` holds above zero; equation 3.1 as written rounds
 to zero on an accepted slice, and the tests keep that slice. `w`, its slope and its curvature
 come from one evaluation, and nothing is clamped. `butterfly` gives Gatheral and Jacquier's
@@ -718,3 +718,4 @@ Removed at T5:
 | 2026-12-12 | Touchstone 1.2.0: the status; §1, §2, §3, §5, §6 rule 7, §8 and §9 for the surface in the WebAssembly module and the record of the native fit it is held to; §7 taken again with the surface's four entry points; §10.1's T9 row. |
 | 2026-12-13 | §7 taken again on the library as released, with what its object files share with `main`'s; §8: a number goes into a message without a stream, and what the stream cost the module. |
 | 2026-12-14 | §10.1: T9's row completed with its date and its release, once T9 had passed. |
+| 2026-12-26 | §5: `x` in the slice's rearrangement defined, `x = k − m`. |
