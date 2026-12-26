@@ -314,3 +314,8 @@ alternative put to him was to leave 4.4 alone and repeat those lines in 4.5.
   `experiments/4_5_across_expiries.py`, `experiments/4_5_across_expiries.json`,
   `experiments/4_4_no_free_butterflies.py`, `docs/evidence/S14/` and `ROADMAP.md` with
   `out/s14-commit-msg.txt`; push. Then tell the v2 session that S14 is closed.
+
+**Closed, added 2026-12-26.** The owner ticked S14 and committed these files in one commit,
+`b065e59`, on 2026-12-23, and pushed it to `main`. "Not done" and "Exact next step" above are
+left as they were written that day. Page 4.5 has since been drafted, ruled and published
+(ROADMAP, L7 and L8).
