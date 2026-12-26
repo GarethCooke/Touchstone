@@ -497,7 +497,7 @@ made wrong or unclear on 0.3 and 4.1 were ruled by him and corrected (#31, 2026-
 for L8: the checkpoint; the figures' labels and spoken descriptions and two links on 4.1 and
 4.3, which no item covered and he has not ruled; and the README's count of pages.
 
-### ☐ L8 — Part 4 complete
+### ☑ L8 — Part 4 complete
 **Entry:** L7.
 **Deliverables:** the Part 4 checkpoint; the index's paragraph; README current.
 **Exit:** every Part 4 page `published`; every check answerable; no placeholder text anywhere;
@@ -505,6 +505,23 @@ no published page says the library lacks what it now has; the owner has ruled ev
 that a batch published as not yet ruled (A23).
 **Tollgate:** F — claims review of Part 4, plus owner. **Executor:** Opus. **Size:** one to two
 sessions.
+**Passed** 2026-12-26 — evidence: `touchstone-learn/docs/evidence/L8/`. The Part 4 checkpoint,
+its row on the index and the README's counts were merged by the owner (pull request #33,
+2026-12-25), with his answers to the checkpoint's ten items, the recommendation on each (#34).
+The tollgate, a fresh Fable session that built and audited none of Part 4, gave PASS WITH
+DEFECTS on 2026-12-25 (`verdict.md` in the evidence): no defect in a number, a derivation or a
+statement of what the library does on 4.1 to 4.6 or the checkpoint, and four defects elsewhere,
+two medium and two low. The owner ruled on each, the recommendation every time, and the four
+are closed (#35 and #36, merged 2026-12-26): 3.7 no longer says that the library's reference
+values come from two scripts and two files; the correct option of each of the checkpoint's five
+questions is reworded as the review asked, he ruled the five rewordings, and a test holds the
+checkpoint, and any check written from now on, to that form; the pack has its diff, its entries
+in P7's form and the verdict. Every choice a batch published as not yet ruled is ruled (A23).
+The orchestrating session, which built none of it, audited the four pull requests from their
+commits before their merges, with every mode of the browser check on both builds, and read
+production after the merges. Amendment A24 came of the review. The owner signed off on
+2026-12-26. Later work, by his ruling: the options of 28 earlier checks are to be reworded to
+the same form, and the first milestone to vendor a later release makes A24's sweep.
 
 ### ☐ P3 — The portal follows
 **Entry:** T9, L8.
