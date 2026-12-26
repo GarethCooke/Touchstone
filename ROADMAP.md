@@ -596,6 +596,33 @@ order typed, come first within each kind of match. The index is 157 KB compresse
 `scripts/browser-check.mjs` (`options`, `checkpoints` and the `controls` look of `launch`)
 have not matched the site since L9 rebuilt the index.
 
+## The checks' options (A25)
+
+Not new scope: L8's tollgate found a fault in how the options of a check were written (its
+verdict, D3), the Part 4 checkpoint was reworded before L8 passed, and the owner ruled on
+2026-12-25 that the older checks follow as later work. On 2026-12-26 he ruled that every
+question with the fault is reworded, and not only enough of them to meet the test's rule.
+
+### ☐ L11 — The older checks reworded
+**Entry:** L8; A25.
+**Deliverables:** the 116 questions that have the fault, in the 28 checks that
+`touchstone-learn/tests/check-form.test.ts` lists as not yet held, each reworded as the Part 4
+checkpoint's five were: the correct option and its feedback only; the question, the wrong
+options and their misconceptions as they are; no fact and no number added or dropped; the
+drafts' checks files and the pages' checks files changed together. The 28 and their counts are
+in `touchstone-learn/docs/evidence/L8/defects/checks-later-work.md`.
+**Exit:** the test's list of checks not yet held is empty, so its rule holds every check the
+site registers; over the 28 checks together, how an option is written tells a reader nothing
+about whether it is the correct one, in either direction, shown by counts in the pack; every
+check is still answerable, with one correct option to a question, a misconception for every
+wrong option and feedback for every option (I5); every number in a reworded option or its
+feedback is on a published page of its part (I1); the owner has ruled every rewording, those
+of 4.2 and 4.5 after publication (A25) and the rest before; production changes only by his
+merge (P6).
+**Tollgate:** V, with an audit of each batch from its commits by a session that neither drafted
+nor built it. **Executor:** Fable drafts the rewordings; Opus builds each batch. **Size:** three
+to five sessions, a part at a time.
+
 ## Later (enters only by amendment, constitution I21)
 
 Local vol · Heston · jumps · rates and curve building · SABR · exotics · American options in

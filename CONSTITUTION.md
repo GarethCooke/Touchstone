@@ -85,7 +85,8 @@ tell within thirty seconds that nothing is claimed beyond what is demonstrated.
 - **I13 — Copy is the owner's.** Sessions MUST NOT invent site copy. Placeholder text is
   labelled as placeholder and never reaches production. Under A23 a session's proposed copy
   for the Part 4 pages it names MAY be published before the owner rules it; it stays a
-  proposal, recorded as not yet ruled, until he does.
+  proposal, recorded as not yet ruled, until he does. Under A25 the same holds for the
+  rewordings L11 makes on the checks of 4.2 and 4.5.
 
 ## §4 Architecture invariants
 
@@ -371,3 +372,16 @@ or owner)`.
   and 3.4 at L7's first batch, on 3.6 in the same month, on 0.3 at L8 and on 3.7 only at L8's
   tollgate, each by a session's reading and none by a test or a list · authority: tollgate L8
   (`touchstone-learn/docs/evidence/L8/verdict.md`), ruled by the owner by dialog 2026-12-25.
+- **A25** · 2026-12-26 · I13, ROADMAP · a check's options are site copy, which the owner rules
+  before it is published → for the rewordings that L11 makes on the checks of 4.2 and 4.5, a
+  batch may be published from rewordings the owner has not seen: the drafting session records
+  each one, with the words it replaces, in the drafts' checks files, marked as not yet ruled;
+  a session that neither drafted nor built the batch audits it from its commits before the
+  merge; the owner reviews the published checks and rules afterwards, and what he changes
+  goes out as a batch of its own; production still changes only by his merge (P6); L11 does
+  not pass while one is unruled; nothing a reader sees says a check is not yet reviewed.
+  Every other rewording of L11 he rules before it is published. Nothing else changes: I1 and
+  I5 hold for every batch · reason: the owner's standing ruling that the correct option of a
+  check on 4.2, 4.4 or 4.5 is not put in front of him, so that he can answer those checks as
+  a reader does; and L8's verdict, D3, with his ruling of 2026-12-25 that the older checks
+  are reworded as later work · authority: owner, ruled by dialog 2026-12-26.
